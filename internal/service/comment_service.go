@@ -42,33 +42,35 @@ func NewCommentServiceWithCountCache(
 }
 
 // CreateComment 在公开帖下发表评论
-func (s *CommentService) CreateComment(ctx context.Context, postID, userID uint, content string) error {
+func (s *CommentService) CreateComment(ctx context.Context, postID, userID uint, content string) (*model.Comment, error) {
 	var err error
 	content, err = requiredTrimmed(content, "评论内容不能为空")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := validateByteLength(content, "评论内容", maxTextFieldBytes); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := requireActiveActor(ctx, s.userRepo, userID); err != nil {
-		return err
+	actor, err := requireActiveActor(ctx, s.userRepo, userID)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.requirePublicPost(ctx, postID); err != nil {
-		return err
+		return nil, err
 	}
 	comment := &model.Comment{
 		PostID:  postID,
 		UserID:  userID,
 		Content: content,
+		User:    actor,
 	}
 	if err := s.commentRepo.Create(ctx, comment); err != nil {
-		return err
+		return nil, err
 	}
 	if s.countCache != nil {
 		s.countCache.DeleteCommentCounts(ctx, postID)
 	}
-	return nil
+	return comment, nil
 }
 
 // ListComments 分页获取公开帖的评论

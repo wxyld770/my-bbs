@@ -40,12 +40,13 @@ func (h *CommentHandler) CreateComment(c *gin.Context) {
 		return
 	}
 
-	if err := h.commentService.CreateComment(c.Request.Context(), uint(postID), userID, req.Content); err != nil {
+	comment, err := h.commentService.CreateComment(c.Request.Context(), uint(postID), userID, req.Content)
+	if err != nil {
 		response.ReportError(c, err)
 		return
 	}
 
-	response.OKMsg(c, "评论成功")
+	response.OKWithMessage(c, "评论成功", httpresp.NewCommentResponse(*comment))
 }
 
 func (h *CommentHandler) ListComments(c *gin.Context) {

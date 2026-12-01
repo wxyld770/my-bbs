@@ -42,8 +42,9 @@ func TestServices_EnforceInputInvariantsOutsideHTTP(t *testing.T) {
 		{
 			name: "blank comment",
 			call: func() error {
-				return service.NewCommentService(nil, nil, nil).
+				_, err := service.NewCommentService(nil, nil, nil).
 					CreateComment(context.Background(), 1, 1, " \n\t ")
+				return err
 			},
 			message: "评论内容不能为空",
 		},

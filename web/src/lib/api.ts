@@ -526,8 +526,8 @@ export const api = {
     token: string,
     postId: number,
     input: CreateCommentRequest,
-  ): Promise<ApiMessage> {
-    return requestMessage(`/posts/${encodeId(postId)}/comments/create`, {
+  ): Promise<Comment> {
+    return requestData(`/posts/${encodeId(postId)}/comments/create`, {
       method: 'POST',
       token,
       body: input,

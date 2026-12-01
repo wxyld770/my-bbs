@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -396,10 +397,34 @@ func TestAPI_CorePath_RegisterLoginPostLikeComment(t *testing.T) {
 	}
 
 	w = doJSON(t, r, http.MethodPost, fmt.Sprintf("/api/posts/%d/comments/create", postID), token, map[string]string{
-		"content": "nice post",
+		"content": " nice post ",
 	})
 	if w.Code != http.StatusOK {
 		t.Fatalf("comment status=%d body=%s", w.Code, w.Body.String())
+	}
+	created := decodeResp(t, w)
+	comment, _ := created["data"].(map[string]any)
+	commentID, _ := comment["id"].(float64)
+	author, _ := comment["user"].(map[string]any)
+	if created["code"] != float64(0) || created["message"] != "评论成功" || commentID <= 0 ||
+		comment["post_id"] != float64(postID) || comment["content"] != "nice post" ||
+		author["username"] != "coreuser" || author["id"] != comment["user_id"] {
+		t.Fatalf("unexpected created comment: %v", created)
+	}
+	for _, key := range []string{"create_time", "update_time"} {
+		value, _ := comment[key].(string)
+		parsed, err := time.Parse(time.RFC3339Nano, value)
+		if err != nil || parsed.IsZero() {
+			t.Fatalf("created comment %s=%q, want a timestamp", key, value)
+		}
+	}
+	w = doJSON(t, r, http.MethodGet, fmt.Sprintf("/api/posts/%d/comments", postID), "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("list comments status=%d body=%s", w.Code, w.Body.String())
+	}
+	comments := decodeResp(t, w)["data"].(map[string]any)["list"].([]any)
+	if len(comments) != 1 || !reflect.DeepEqual(comments[0], comment) {
+		t.Fatalf("listed comments=%v, want the created comment %v", comments, comment)
 	}
 
 	w = doJSON(t, r, http.MethodGet, "/api/posts", "", nil)

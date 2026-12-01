@@ -1,8 +1,7 @@
-import { ArrowLeft, ArrowRight, CalendarDays, KeyRound, RefreshCw, ShieldCheck, UserRoundCheck, UserRoundX } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarDays, RefreshCw, ShieldCheck, UserRoundCheck, UserRoundX } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
-import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PostCard } from '../components/PostCard'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
@@ -17,7 +16,7 @@ export function UserPage() {
   const { id } = useParams()
   const userId = Number(id)
   const { token, user: currentUser, canWrite, isCurrentSession, handleSessionError } = useAuth()
-  const { notify, openAuth } = useUI()
+  const { notify } = useUI()
   const [profile, setProfile] = useState<User | null>(null)
   const [posts, setPosts] = useState<PostListItem[]>([])
   const [pageNo, setPageNo] = useState(1)
@@ -27,23 +26,19 @@ export function UserPage() {
   const [error, setError] = useState('')
   const [loadMoreError, setLoadMoreError] = useState('')
   const [managingUser, setManagingUser] = useState(false)
-  const [resetTarget, setResetTarget] = useState<{ id: number; username: string } | null>(null)
-  const [resettingPassword, setResettingPassword] = useState(false)
   const loadGeneration = useRef(0)
 
   const validId = Number.isSafeInteger(userId) && userId > 0
 
   const loadProfile = useCallback(async () => {
     const generation = ++loadGeneration.current
-    // UserPage 会在不同 /u/:id 间复用。加载新目标前先清除旧主体和
-    // 高风险操作状态，避免乱序响应或残留弹窗作用到错误用户。
+    // UserPage 会在不同 /u/:id 间复用，加载新用户时先清除旧资料。
     setProfile(null)
     setPosts([])
     setPageNo(1)
     setHasMore(false)
     setLoadingMore(false)
     setLoadMoreError('')
-    setResetTarget(null)
 
     if (!validId) {
       setError('这个用户不存在。')
@@ -76,10 +71,6 @@ export function UserPage() {
       loadGeneration.current += 1
     }
   }, [loadProfile])
-
-  useEffect(() => {
-    if (!token || currentUser?.is_admin !== true) setResetTarget(null)
-  }, [currentUser, token])
 
   const loadMore = async () => {
     if (!validId || loading || loadingMore || !hasMore || profile?.id !== userId) return
@@ -126,42 +117,6 @@ export function UserPage() {
     }
   }
 
-  const resetPassword = async () => {
-    const target = resetTarget
-    if (
-      !token ||
-      !profile ||
-      !target ||
-      currentUser?.is_admin !== true ||
-      profile.is_admin ||
-      profile.id !== userId ||
-      target.id !== userId ||
-      resettingPassword
-    ) {
-      setResetTarget(null)
-      return
-    }
-    const submittedToken = token
-    setResettingPassword(true)
-    try {
-      await api.resetUserPassword(submittedToken, target.id)
-      if (!isCurrentSession(submittedToken)) return
-      setResetTarget(null)
-      notify('success', '密码已重置', `新密码为用户名“${target.username}”。`)
-    } catch (resetError) {
-      if (!isCurrentSession(submittedToken)) return
-      if (handleSessionError(resetError, submittedToken)) {
-        setResetTarget(null)
-        openAuth('login')
-        notify('info', '登录状态已失效', '请重新登录后继续。')
-      } else {
-        notify('error', '重置密码失败', getErrorMessage(resetError))
-      }
-    } finally {
-      setResettingPassword(false)
-    }
-  }
-
   if (currentUser?.id === userId) return <Navigate to="/me" replace />
 
   const profileBelongsToRoute = profile?.id === userId
@@ -184,8 +139,7 @@ export function UserPage() {
   }
 
   return (
-    <>
-      <div className="page-wrap">
+    <div className="page-wrap">
       <div className="page-header"><Link className="back-link" to="/"><ArrowLeft size={17} aria-hidden="true" />回到广场</Link></div>
       <section className="profile-card">
         <Avatar user={profile} size="lg" />
@@ -199,16 +153,10 @@ export function UserPage() {
           {profile.is_admin && <span className="post-card__tag pinned"><ShieldCheck size={13} aria-hidden="true" />管理员</span>}
           {profile.status === USER_STATUS.MUTED && <span className="post-card__tag private">已禁言</span>}
           {canWrite && currentUser?.is_admin === true && !profile.is_admin && (
-            <>
-              <button className="button button--small button--danger" type="button" onClick={() => setResetTarget({ id: profile.id, username: profile.username })} disabled={resettingPassword || managingUser}>
-                <KeyRound size={14} aria-hidden="true" />
-                重置密码
-              </button>
-              <button className={`button button--small ${profile.status === USER_STATUS.NORMAL ? 'button--danger' : 'button--soft'}`} type="button" onClick={() => void toggleMuted()} disabled={managingUser || resettingPassword}>
-                {profile.status === USER_STATUS.NORMAL ? <UserRoundX size={14} aria-hidden="true" /> : <UserRoundCheck size={14} aria-hidden="true" />}
-                {managingUser ? '处理中…' : profile.status === USER_STATUS.NORMAL ? '禁言用户' : '解除禁言'}
-              </button>
-            </>
+            <button className={`button button--small ${profile.status === USER_STATUS.NORMAL ? 'button--danger' : 'button--soft'}`} type="button" onClick={() => void toggleMuted()} disabled={managingUser}>
+              {profile.status === USER_STATUS.NORMAL ? <UserRoundX size={14} aria-hidden="true" /> : <UserRoundCheck size={14} aria-hidden="true" />}
+              {managingUser ? '处理中…' : profile.status === USER_STATUS.NORMAL ? '禁言用户' : '解除禁言'}
+            </button>
           )}
         </div>
       </section>
@@ -231,17 +179,6 @@ export function UserPage() {
           </>
         )}
       </section>
-      </div>
-      <ConfirmDialog
-        open={Boolean(resetTarget && resetTarget.id === userId && profile.id === userId)}
-        title={`重置 @${resetTarget?.username ?? ''} 的密码？`}
-        description={`密码会立即变为用户名“${resetTarget?.username ?? ''}”。这是高风险操作，请先确认已经核实用户身份。`}
-        confirmLabel="确认重置"
-        busy={resettingPassword}
-        danger
-        onConfirm={() => void resetPassword()}
-        onCancel={() => setResetTarget(null)}
-      />
-    </>
+    </div>
   )
 }

@@ -57,7 +57,10 @@ func TestMutedActorCannotWriteThroughServices(t *testing.T) {
 		}},
 		{name: "unpin post", call: func() error { return postService.UnpinPost(ctx, post.ID, muted.ID) }},
 		{name: "set visibility", call: func() error { return postService.SetPostVisible(ctx, post.ID, muted.ID, model.VisiblePrivate) }},
-		{name: "create comment", call: func() error { return commentService.CreateComment(ctx, post.ID, muted.ID, "blocked") }},
+		{name: "create comment", call: func() error {
+			_, err := commentService.CreateComment(ctx, post.ID, muted.ID, "blocked")
+			return err
+		}},
 		{name: "delete comment", call: func() error { return commentService.DeleteComment(ctx, comment.ID, muted.ID) }},
 		{name: "like post", call: func() error {
 			_, err := likeService.Like(ctx, post.ID, muted.ID)

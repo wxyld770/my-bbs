@@ -78,7 +78,7 @@ func TestGORMRepositories_NoOpUpdateIsNotNotFound(t *testing.T) {
 	if err := postRepo.CreatePost(ctx, post); err != nil {
 		t.Fatalf("create post: %v", err)
 	}
-	if err := postRepo.UpdatePost(ctx, post); err != nil {
+	if err := postRepo.UpdatePost(ctx, post.ID, &post.Title, &post.Content); err != nil {
 		t.Fatalf("no-op post update returned error: %v", err)
 	}
 	if err := postRepo.UpdatePostVisible(ctx, post.ID, post.Visible); err != nil {
@@ -124,7 +124,7 @@ func TestGORMRepositories_UpdatesReturnNotFoundForSoftDeletedRecords(t *testing.
 			name: "update post",
 			mutate: func() error {
 				post.Title = "changed"
-				return postRepo.UpdatePost(ctx, post)
+				return postRepo.UpdatePost(ctx, post.ID, &post.Title, nil)
 			},
 		},
 		{

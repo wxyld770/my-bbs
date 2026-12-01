@@ -1,5 +1,5 @@
 import { ArrowLeft, Heart, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -137,14 +137,27 @@ const READING_PROMPTS = [
   },
 ] as const
 
+function mergeComments(current: Comment[], incoming: Comment[]): Comment[] {
+  const byId = new Map(current.map((comment) => [comment.id, comment]))
+  for (const comment of incoming) byId.set(comment.id, comment)
+  return Array.from(byId.values()).sort((a, b) =>
+    Date.parse(a.create_time) - Date.parse(b.create_time) || a.id - b.id,
+  )
+}
+
 export function PostPage() {
   const { id } = useParams()
   const postId = Number(id)
+  return <PostThread key={postId} postId={postId} />
+}
+
+function PostThread({ postId }: { postId: number }) {
   const navigate = useNavigate()
   const { token, user, isAuthenticated, canWrite, isCurrentSession, handleSessionError } = useAuth()
   const { openAuth, openComposer, notify, contentVersion } = useUI()
   const [detail, setDetail] = useState<PostDetail | null>(null)
   const [comments, setComments] = useState<Comment[]>([])
+  const deletedCommentIds = useRef(new Set<number>())
   const [commentPage, setCommentPage] = useState(1)
   const [hasMoreComments, setHasMoreComments] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -180,7 +193,7 @@ export function PostPage() {
       if (postDetail.post.visible === POST_VISIBILITY.PUBLIC) {
         const page = await api.listComments(postId, { pageNo: 1, pageSize: COMMENT_PAGE_SIZE })
         if (submittedToken && !isCurrentSession(submittedToken)) return
-        setComments(page.list)
+        setComments(page.list.filter((comment) => !deletedCommentIds.current.has(comment.id)))
         setCommentPage(1)
         setHasMoreComments(page.hasMore && page.list.length > 0)
       } else {
@@ -318,19 +331,11 @@ export function PostPage() {
 
     setSubmittingComment(true)
     try {
-      await api.createComment(submittedToken, postId, { content })
+      const createdComment = await api.createComment(submittedToken, postId, { content })
       if (!isCurrentSession(submittedToken)) return
-      const now = new Date().toISOString()
-      const optimisticComment: Comment = {
-        id: -Date.now(),
-        post_id: postId,
-        user_id: user.id,
-        content,
-        user,
-        create_time: now,
-        update_time: now,
+      if (!deletedCommentIds.current.has(createdComment.id)) {
+        setComments((current) => mergeComments(current, [createdComment]))
       }
-      setComments((current) => [...current, optimisticComment])
       setDetail((current) => current ? { ...current, comment_count: current.comment_count + 1 } : current)
       setCommentText('')
       notify('success', '评论已发布')
@@ -352,10 +357,8 @@ export function PostPage() {
     try {
       const nextPage = commentPage + 1
       const page = await api.listComments(postId, { pageNo: nextPage, pageSize: COMMENT_PAGE_SIZE })
-      setComments((current) => {
-        const knownIds = new Set(current.map((comment) => comment.id))
-        return [...current, ...page.list.filter((comment) => !knownIds.has(comment.id))]
-      })
+      const visibleComments = page.list.filter((comment) => !deletedCommentIds.current.has(comment.id))
+      setComments((current) => mergeComments(current, visibleComments))
       setCommentPage(nextPage)
       setHasMoreComments(page.hasMore && page.list.length > 0)
     } catch (loadError) {
@@ -366,12 +369,13 @@ export function PostPage() {
   }
 
   const deleteComment = async () => {
-    if (!deleteTarget || !token || !canWrite || deleteTarget.id < 1) return
+    if (!deleteTarget || !token || !canWrite) return
     const submittedToken = token
     setDeletingComment(true)
     try {
       await api.deleteComment(submittedToken, deleteTarget.id)
       if (!isCurrentSession(submittedToken)) return
+      deletedCommentIds.current.add(deleteTarget.id)
       setComments((current) => current.filter((comment) => comment.id !== deleteTarget.id))
       setDetail((current) => current ? { ...current, comment_count: Math.max(0, current.comment_count - 1) } : current)
       setDeleteTarget(null)
@@ -515,7 +519,7 @@ export function PostPage() {
                           <div className="comment__top">
                             <strong>{getDisplayName(comment.user)}</strong>
                             <span>{formatRelativeTime(comment.create_time)}</span>
-                            {canWrite && user?.id === comment.user_id && comment.id > 0 && (
+                            {canWrite && user?.id === comment.user_id && (
                               <button className="text-button comment__delete" type="button" onClick={() => setDeleteTarget(comment)} aria-label="删除评论">
                                 <Trash2 size={14} aria-hidden="true" />
                               </button>

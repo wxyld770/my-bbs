@@ -68,7 +68,7 @@ type PostRepository interface {
 	FindPublicPosts(ctx context.Context, offset, limit int) ([]model.Post, error)
 	FindPostsByUserID(ctx context.Context, userID uint, offset, limit int) ([]model.Post, error)
 	FindPublicPostsByUserID(ctx context.Context, userID uint, offset, limit int) ([]model.Post, error)
-	UpdatePost(ctx context.Context, post *model.Post) error
+	UpdatePost(ctx context.Context, id uint, title, content *string) error
 	UpdatePostVisible(ctx context.Context, id uint, visible uint8) error
 	SetPostPinnedUntil(ctx context.Context, id uint, pinnedUntil *time.Time) error
 	DeletePost(ctx context.Context, id uint) error

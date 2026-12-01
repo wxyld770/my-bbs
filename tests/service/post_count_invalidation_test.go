@@ -45,7 +45,7 @@ func TestInteractionServices_RefreshOrInvalidatePostCountCache(t *testing.T) {
 
 	countCache.SetCommentCounts(ctx, map[uint]int64{post.ID: 99})
 	commentService := service.NewCommentServiceWithCountCache(commentRepo, postRepo, userRepo, countCache)
-	if err := commentService.CreateComment(ctx, post.ID, user.ID, "new comment"); err != nil {
+	if _, err := commentService.CreateComment(ctx, post.ID, user.ID, "new comment"); err != nil {
 		t.Fatalf("CreateComment: %v", err)
 	}
 	if got := countCache.GetCommentCounts(ctx, []uint{post.ID}); len(got) != 0 {

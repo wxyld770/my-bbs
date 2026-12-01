@@ -20,18 +20,20 @@ type Body struct {
 
 // OK 成功响应（可带 data）
 func OK(c *gin.Context, data any) {
-	c.JSON(http.StatusOK, Body{
-		Code:    CodeSuccess,
-		Message: "ok",
-		Data:    data,
-	})
+	OKWithMessage(c, "ok", data)
 }
 
 // OKMsg 成功响应（仅消息）
 func OKMsg(c *gin.Context, message string) {
+	OKWithMessage(c, message, nil)
+}
+
+// OKWithMessage 成功响应，可同时返回业务提示和数据。
+func OKWithMessage(c *gin.Context, message string, data any) {
 	c.JSON(http.StatusOK, Body{
 		Code:    CodeSuccess,
 		Message: message,
+		Data:    data,
 	})
 }
 

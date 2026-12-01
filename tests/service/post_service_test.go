@@ -19,6 +19,42 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// Both edits have read the same post before either database update commits.
+type postRepositoryWithEditSnapshot struct {
+	*gormrepo.PostRepository
+	snapshot model.Post
+}
+
+func (r *postRepositoryWithEditSnapshot) FindPostByID(context.Context, uint) (*model.Post, error) {
+	post := r.snapshot
+	return &post, nil
+}
+
+func TestPostService_DisjointEditsFromSameSnapshot(t *testing.T) {
+	ctx := context.Background()
+	repo := gormrepo.NewPostRepository(testutil.NewTestDB(t))
+	post := model.Post{UserID: 7, Title: "original title", Content: "original body", Visible: model.VisiblePublic}
+	if err := repo.CreatePost(ctx, &post); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := service.NewPostService(&postRepositoryWithEditSnapshot{repo, post}, &activeUserReader{}, nil, nil)
+	title, content := " updated title ", " updated body "
+	if err := svc.UpdatePost(ctx, post.ID, post.UserID, &title, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.UpdatePost(ctx, post.ID, post.UserID, nil, &content); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.FindPostByID(ctx, post.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || got.Title != "updated title" || got.Content != "updated body" {
+		t.Fatalf("post after disjoint edits = %+v, want both changes", got)
+	}
+}
+
 func TestPostService_GetPostByID_AuthorCanReadPrivate(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.NewTestDB(t)

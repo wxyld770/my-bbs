@@ -82,14 +82,18 @@ func (r *PostRepository) FindPublicPostsByUserID(ctx context.Context, userID uin
 	return posts, translateError(err)
 }
 
-func (r *PostRepository) UpdatePost(ctx context.Context, post *model.Post) error {
-	// 普通编辑只能写标题和正文。若与可见性或置顶操作并发，不能把
-	// 此前读到的旧 visible/pinned_until 值写回数据库。
+func (r *PostRepository) UpdatePost(ctx context.Context, id uint, title, content *string) error {
+	updates := map[string]any{}
+	if title != nil {
+		updates["title"] = *title
+	}
+	if content != nil {
+		updates["content"] = *content
+	}
 	result := r.db.WithContext(ctx).Model(&model.Post{}).
-		Where("id = ?", post.ID).
-		Select("title", "content").
-		Updates(post)
-	return r.resolvePostUpdateResult(ctx, post.ID, result)
+		Where("id = ?", id).
+		Updates(updates)
+	return r.resolvePostUpdateResult(ctx, id, result)
 }
 
 func (r *PostRepository) UpdatePostVisible(ctx context.Context, id uint, visible uint8) error {

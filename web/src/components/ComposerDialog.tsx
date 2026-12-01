@@ -35,11 +35,16 @@ export function ComposerDialog() {
 
   if (!composer) return null
 
+  const cleanTitle = title.trim()
+  const cleanContent = content.trim()
+  const titleChanged = composer.mode === 'edit' && cleanTitle !== composer.post.title.trim()
+  const contentChanged = composer.mode === 'edit' && cleanContent !== composer.post.content.trim()
+  const unchanged = composer.mode === 'edit' && !titleChanged && !contentChanged
+
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (unchanged || submitting) return
     setError('')
-    const cleanTitle = title.trim()
-    const cleanContent = content.trim()
     if (!cleanTitle) {
       setError('给这段话取一个标题吧')
       return
@@ -62,7 +67,10 @@ export function ComposerDialog() {
     setSubmitting(true)
     try {
       if (composer.mode === 'edit') {
-        await api.updatePost(submittedToken, composer.post.id, { title: cleanTitle, content: cleanContent })
+        const changes = titleChanged
+          ? { title: cleanTitle, ...(contentChanged && { content: cleanContent }) }
+          : { content: cleanContent }
+        await api.updatePost(submittedToken, composer.post.id, changes)
       } else {
         await api.createPost(submittedToken, { title: cleanTitle, content: cleanContent })
       }
@@ -111,7 +119,7 @@ export function ComposerDialog() {
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="form-actions">
               <button className="button button--soft" type="button" onClick={closeComposer} disabled={submitting}>先不写了</button>
-              <button className="button button--primary" type="submit" disabled={!canWrite || submitting || new Blob([content]).size > 65535}>
+              <button className="button button--primary" type="submit" disabled={!canWrite || submitting || unchanged || new Blob([content]).size > 65535}>
                 {submitting ? '正在保存…' : composer.mode === 'edit' ? '保存修改' : '发布到广场'}
               </button>
             </div>

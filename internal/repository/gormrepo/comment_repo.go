@@ -37,7 +37,7 @@ func (r *CommentRepository) FindByPostID(ctx context.Context, postID uint, offse
 	var comments []model.Comment
 	err := r.db.WithContext(ctx).
 		Where("post_id = ?", postID).
-		Order("create_time ASC").
+		Order("create_time ASC, id ASC").
 		Offset(offset).
 		Limit(limit).
 		Find(&comments).Error

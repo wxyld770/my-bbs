@@ -18,10 +18,10 @@ type CommentResponse struct {
 }
 
 func NewCommentPageResponse(result pagination.Result[model.Comment]) PageResponse[CommentResponse] {
-	return newPageResponse(result, newCommentResponse)
+	return newPageResponse(result, NewCommentResponse)
 }
 
-func newCommentResponse(comment model.Comment) CommentResponse {
+func NewCommentResponse(comment model.Comment) CommentResponse {
 	return CommentResponse{
 		ID:         comment.ID,
 		CreateTime: comment.CreateTime,

@@ -67,7 +67,7 @@ my-bbs/
 - ✅ 登录（返回带独立 JTI 的 JWT）
 - ✅ 登录用户使用原密码修改自己的密码；成功后全部既有 JWT 立即失效并要求重新登录
 - ✅ 管理员账号由 `ADMIN_USERNAMES` 配置（逗号分隔，仅授权已有账号）
-- ✅ 管理员可禁言、解除禁言普通用户，并可将普通用户密码重置为其用户名
+- ✅ 管理员可在用户主页禁言、解除禁言普通用户。密码重置仅通过管理员 API 提供
 - ✅ 禁言账号仍可登录、退出、查询、浏览、修改密码和提交留言申诉；其他业务写操作统一禁用
 - ✅ 当前用户资料 `GET /user/me`
 - ✅ 修改昵称 / 个人介绍
@@ -434,7 +434,7 @@ Persist Redis 不可用时认证请求返回 503；旧版本签发的无 JTI Tok
 | GET | `/api/admin/messages` | 管理员 | 分页查看全部用户留言 |
 | POST | `/api/user/posts` | 是 | 我的帖子（支持 `pageNo`/`pageSize`） |
 | GET | `/api/posts/:id/comments` | 否 | 评论列表（公开帖，分页） |
-| POST | `/api/posts/:id/comments/create` | 是 | 发表评论 |
+| POST | `/api/posts/:id/comments/create` | 是 | 发表评论，返回已保存的评论 |
 | POST | `/api/comments/del/:id` | 是 | 删除评论（评论作者） |
 | PUT | `/api/posts/:id/like` | 是 | 确保当前用户已点赞（幂等） |
 | DELETE | `/api/posts/:id/like` | 是 | 确保当前用户未点赞（幂等） |
@@ -548,6 +548,8 @@ GET /api/search?q=Go&scope=all&pageNo=1&pageSize=10
 ```json
 { "content": "说得对" }
 ```
+
+成功响应的 `message` 为“评论成功”，`data` 与评论列表中的单条记录结构一致，包含评论 ID、帖子 ID、作者 ID、正文、创建和更新时间及作者资料。
 
 点赞与取消点赞响应 `data`：
 

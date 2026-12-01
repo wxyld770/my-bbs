@@ -133,7 +133,7 @@ func (*mutationNotFoundPostRepository) FindPostsByUserID(context.Context, uint, 
 func (*mutationNotFoundPostRepository) FindPublicPostsByUserID(context.Context, uint, int, int) ([]model.Post, error) {
 	return nil, nil
 }
-func (*mutationNotFoundPostRepository) UpdatePost(context.Context, *model.Post) error {
+func (*mutationNotFoundPostRepository) UpdatePost(context.Context, uint, *string, *string) error {
 	return repository.ErrNotFound
 }
 func (*mutationNotFoundPostRepository) UpdatePostVisible(context.Context, uint, uint8) error {

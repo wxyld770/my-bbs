@@ -208,8 +208,7 @@ func (s *PostService) UpdatePost(ctx context.Context, postID uint, userID uint, 
 		return bizerr.ErrBadRequest.WithMessage("请至少提供 title 或 content 之一")
 	}
 
-	post, err := s.requireAuthor(ctx, postID, userID)
-	if err != nil {
+	if _, err := s.requireAuthor(ctx, postID, userID); err != nil {
 		return err
 	}
 	if title != nil {
@@ -220,7 +219,7 @@ func (s *PostService) UpdatePost(ctx context.Context, postID uint, userID uint, 
 		if err := validateRuneLength(trimmedTitle, "帖子标题", 0, 255); err != nil {
 			return err
 		}
-		post.Title = trimmedTitle
+		title = &trimmedTitle
 	}
 	if content != nil {
 		trimmedContent, err := requiredTrimmed(*content, "帖子内容不能为空")
@@ -230,12 +229,12 @@ func (s *PostService) UpdatePost(ctx context.Context, postID uint, userID uint, 
 		if err := validateByteLength(trimmedContent, "帖子内容", maxTextFieldBytes); err != nil {
 			return err
 		}
-		post.Content = trimmedContent
+		content = &trimmedContent
 	}
 	if _, err := requireActiveActor(ctx, s.userRepo, userID); err != nil {
 		return err
 	}
-	return mapPostMutationError(s.postRepo.UpdatePost(ctx, post))
+	return mapPostMutationError(s.postRepo.UpdatePost(ctx, postID, title, content))
 }
 
 // DeletePost 删除帖子，作者和管理员均可操作。
