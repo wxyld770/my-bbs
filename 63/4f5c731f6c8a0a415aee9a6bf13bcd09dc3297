@@ -1,0 +1,68 @@
+tests/service/input_validation_test.go
+  s_29fb7e93143e72::t_3e1403f146acd3 45,47
+internal/service/post_service.go
+  s_29fb7e93143e72::t_14d34effe2cda8 211,222,232,237
+web/src/components/ComposerDialog.tsx
+  s_29fb7e93143e72::t_389e8f23e3fdbe 38-43,46,73,122
+  s_29fb7e93143e72::t_6727edeeaa9304 70-72
+tests/service/post_count_invalidation_test.go
+  s_29fb7e93143e72::t_3e1403f146acd3 48
+web/src/pages/PostPage.tsx
+  s_29fb7e93143e72::t_2e368ac280155b 2,140-147,151-154,160,196,334,336-337,360-361,372,378,522
+internal/handler/comment_handler.go
+  s_29fb7e93143e72::t_3e1403f146acd3 43-44,49
+web/tests/post-comments.test.tsx
+  s_29fb7e93143e72::t_47df9519cbfd12 114
+  s_29fb7e93143e72::t_e32774e075dfb5 1,23-26,99,101-113,115-122
+  s_29fb7e93143e72::t_50459e0b452eaf 2-22,27-98,100,123-124
+开发流程.md
+  s_29fb7e93143e72::t_fd66fa46cd5e9e 128
+tests/service/post_service_test.go
+  s_29fb7e93143e72::t_7b9cbc19c73a00 22-57
+tests/service/muted_write_test.go
+  s_29fb7e93143e72::t_3e1403f146acd3 60-63
+tests/service/repository_not_found_test.go
+  s_29fb7e93143e72::t_14d34effe2cda8 136
+tests/repository/not_found_test.go
+  s_29fb7e93143e72::t_14d34effe2cda8 81,127
+internal/handler/httpresponse/comment.go
+  s_29fb7e93143e72::t_3e1403f146acd3 21,24
+web/src/pages/UserPage.tsx
+  s_29fb7e93143e72::t_92fba9111909c6 1,19,35,142,156-159,182
+web/tests/user-page.test.tsx
+  s_29fb7e93143e72::t_cf7e72f000a693 1-35
+readme.md
+  s_29fb7e93143e72::t_fd66fa46cd5e9e 70,437,552
+internal/service/comment_service.go
+  s_29fb7e93143e72::t_3e1403f146acd3 45,49,52,54-56,59,65,68,73
+internal/repository/gormrepo/comment_repo.go
+  s_29fb7e93143e72::t_3e1403f146acd3 40
+web/tests/composer-dialog.test.tsx
+  s_29fb7e93143e72::t_b12f59f19bc8b8 1-72
+web/src/lib/api.ts
+  s_29fb7e93143e72::t_1ba37841294863 529-530
+internal/repository/ports.go
+  s_29fb7e93143e72::t_14d34effe2cda8 71
+pkg/response/response.go
+  s_29fb7e93143e72::t_3e1403f146acd3 23,28-32,36
+internal/repository/gormrepo/post_repo.go
+  s_29fb7e93143e72::t_14d34effe2cda8 85-92,94-96
+tests/api/api_test.go
+  s_29fb7e93143e72::t_1589dbec598411 10,400,405-427
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "634f5c731f6c8a0a415aee9a6bf13bcd09dc3297",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
