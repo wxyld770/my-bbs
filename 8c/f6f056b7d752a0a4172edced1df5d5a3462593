@@ -1,0 +1,113 @@
+web/src/App.tsx
+  s_29fb7e93143e72::t_9fd9aef5d0260e 24
+  s_29fb7e93143e72::t_faee9565c73d9f 18-23
+web/src/context/UIContext.tsx
+  s_29fb7e93143e72::t_e0e2199857f352 12,29,53,94,108
+  s_29fb7e93143e72::t_9fd9aef5d0260e 11,41,51-52,54,95,109
+internal/service/comment_service.go
+  s_29fb7e93143e72::t_6583f5a9517321 72,116
+web/src/pages/MePage.tsx
+  s_29fb7e93143e72::t_9fd9aef5d0260e 24,215,237
+internal/service/post_service.go
+  s_29fb7e93143e72::t_05fe40353bddac 6,110,113-114,141,143-144,146-147,149-151,158-160,219,221-228,230,234-236,280,298,327,343,357-364
+  s_29fb7e93143e72::t_6bcd7cbbee06aa 118,122,126,130,132,137-138,140,142,145,148,152-157,161-177,220,229,231-233,240,480-483
+  s_29fb7e93143e72::t_a7a463c8d11245 514,518
+internal/repository/gormrepo/hot_post_reader.go
+  s_29fb7e93143e72::t_4ee6fd5377ffac 22-25
+tests/cache/post_reads_test.go
+  s_29fb7e93143e72::t_4c17fa7050d1c6 1-80
+tests/cache/post_counts_test.go
+  s_29fb7e93143e72::t_88f8c98e2d1581 79-85,87-88,92-94,96-99,102-122
+  s_29fb7e93143e72::t_12a7db26356fa1 89-91
+  s_29fb7e93143e72::t_05f20364ec42db 86,95,100-101
+internal/cache/post_reads.go
+  s_29fb7e93143e72::t_4a888cb5be72e0 33,52-53,55,58-59,61,76-77,82-83,128-129
+  s_29fb7e93143e72::t_d6916310fbf68a 28-32,40,46,50-51,54,57,60,71,78,81,84,88
+  s_29fb7e93143e72::t_23484a41fe7377 1-7,9-27,34-39,56,62-67,75,85-87,89-127,130-147
+  s_29fb7e93143e72::t_6583f5a9517321 8,41-45,47-49,68-70,72-74,79-80
+internal/modules/user/module.go
+  s_29fb7e93143e72::t_24cc8613616a44 5
+  s_29fb7e93143e72::t_28ea00a0f90a95 24-28,31
+internal/cache/post_counts.go
+  s_29fb7e93143e72::t_d6916310fbf68a 66-67
+  s_29fb7e93143e72::t_69e48369bb2bc5 44-46
+  s_29fb7e93143e72::t_23484a41fe7377 11,38-39
+  s_29fb7e93143e72::t_d67ddd79cba979 8,81-88,107-114,116-117,119-122,124-125,128-131,144,166-170,172-176,178-187,192,194-199
+  s_29fb7e93143e72::t_469033f8309cc9 72,77
+  s_29fb7e93143e72::t_12a7db26356fa1 231-234
+  s_29fb7e93143e72::t_0ecfbadb1d4416 10,73,78,115,118,126-127,132-135,146,149,153-156,165,171,188-191,193
+web/src/pages/PostPage.tsx
+  s_29fb7e93143e72::t_ad16d1f7aec6e1 3,156-157,425,434
+  s_29fb7e93143e72::t_629b8db17a4146 10,159,162,195,204,210,218,249,285,295,316,319,327-333,356,397
+web/src/components/PostCard.tsx
+  s_29fb7e93143e72::t_ad16d1f7aec6e1 17,21,138
+internal/service/user_service.go
+  s_29fb7e93143e72::t_24cc8613616a44 14,29,343,386,442
+  s_29fb7e93143e72::t_28ea00a0f90a95 58,64-73,80
+internal/service/hot_post_service.go
+  s_29fb7e93143e72::t_a7a463c8d11245 66
+  s_29fb7e93143e72::t_ee524b81f5196f 68-73
+  s_29fb7e93143e72::t_d542ee65304874 8,36,44-52,58,67,74-77
+internal/middleware/auth.go
+  s_29fb7e93143e72::t_1b2ff10b6a77e2 22,89,98-99,103,156-159
+  s_29fb7e93143e72::t_24cc8613616a44 155
+cmd/main.go
+  s_29fb7e93143e72::t_24cc8613616a44 112
+web/tests/home-feed.test.tsx
+  s_29fb7e93143e72::t_81091776ba14eb 1-7,9-33,37,39-40,42-93,95-97,99-100,105,108,111-113,117,141-142
+  s_29fb7e93143e72::t_e178b7026450aa 34-36,38,41
+  s_29fb7e93143e72::t_ec2cc107876a75 8,94,98,101-104,106-107,109-110,114-116,118-140
+tests/api/me_query_test.go
+  s_29fb7e93143e72::t_cd32efed0b8b0e 1-43
+internal/modules/post/module.go
+  s_29fb7e93143e72::t_4ee6fd5377ffac 39
+internal/service/like_service.go
+  s_29fb7e93143e72::t_6583f5a9517321 80
+tests/service/post_read_cache_test.go
+  s_29fb7e93143e72::t_79640982abe538 1-35,40-43,49-57,59,61-71,83,87-92,94-104,106-108,110-132
+  s_29fb7e93143e72::t_2d0af9aedeed42 36-39,58,60,72-82,84-86,93,105,109
+  s_29fb7e93143e72::t_8958e252525018 44-48
+readme.md
+  s_29fb7e93143e72::t_abcc64d1d69ae1 239-248,380-381,398-399
+internal/repository/ports.go
+  s_29fb7e93143e72::t_4ee6fd5377ffac 64-68,72,94
+web/src/lib/homeFeed.ts
+  s_29fb7e93143e72::t_067bae99727437 1-6,8-30,33-48,67-72,74-79,81-82,84-101,103-113,120-121,123
+  s_29fb7e93143e72::t_cfdfcfc29ae9ba 114,116-119
+  s_29fb7e93143e72::t_e0e2199857f352 7,31-32,49-66,73,80,83,102,115,122
+tests/service/repository_not_found_test.go
+  s_29fb7e93143e72::t_4ee6fd5377ffac 120
+开发流程.md
+  s_29fb7e93143e72::t_0b6c021db6d6eb 5,36-41
+  s_29fb7e93143e72::t_235c0e27c1b907 15
+  s_29fb7e93143e72::t_e842c30eca117b 42-43
+internal/handler/user_handler.go
+  s_29fb7e93143e72::t_1b2ff10b6a77e2 126,132
+tests/service/hot_post_cache_test.go
+  s_29fb7e93143e72::t_ee524b81f5196f 54-55
+  s_29fb7e93143e72::t_28ea00a0f90a95 57
+  s_29fb7e93143e72::t_cdadd8cfe36d93 1-53,56,58-66
+web/src/pages/HomePage.tsx
+  s_29fb7e93143e72::t_ec2cc107876a75 118
+  s_29fb7e93143e72::t_ad16d1f7aec6e1 116,128,134,171,179
+  s_29fb7e93143e72::t_ed1765beff34af 2-4,10,12-16,21,30,32,37-39,41,43-47,49-52
+  s_29fb7e93143e72::t_629b8db17a4146 24-25
+internal/repository/gormrepo/post_repo.go
+  s_29fb7e93143e72::t_4ee6fd5377ffac 27-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "8cf6f056b7d752a0a4172edced1df5d5a3462593",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
