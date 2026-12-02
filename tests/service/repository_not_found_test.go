@@ -117,6 +117,7 @@ func (*mutationNotFoundUserRepository) UpdateAvatar(context.Context, uint, strin
 }
 
 type mutationNotFoundPostRepository struct {
+	repository.PublicPostValidator
 	post *model.Post
 }
 

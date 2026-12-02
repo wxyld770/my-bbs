@@ -1,13 +1,13 @@
 import { ArrowLeft, Heart, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PostContent } from '../components/PostContent'
 import { PinControl } from '../components/PinControl'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { getErrorMessage } from '../lib/errors'
 import { formatCount, formatDateTime, formatRelativeTime, getDisplayName } from '../lib/format'
 import { POST_VISIBILITY, type Comment, type PostDetail, type PostPinDuration } from '../types'
@@ -153,10 +153,13 @@ export function PostPage() {
 
 function PostThread({ postId }: { postId: number }) {
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const homeState = { returnHomeKey: state?.fromHomeKey }
   const { token, user, isAuthenticated, canWrite, isCurrentSession, handleSessionError } = useAuth()
-  const { openAuth, openComposer, notify, contentVersion } = useUI()
+  const { openAuth, openComposer, notify, contentVersion, invalidateHome, patchHomePost } = useUI()
   const [detail, setDetail] = useState<PostDetail | null>(null)
   const [comments, setComments] = useState<Comment[]>([])
+  const commentCount = useRef(0)
   const deletedCommentIds = useRef(new Set<number>())
   const [commentPage, setCommentPage] = useState(1)
   const [hasMoreComments, setHasMoreComments] = useState(false)
@@ -189,6 +192,7 @@ function PostThread({ postId }: { postId: number }) {
     try {
       const postDetail = await api.getPost(postId, submittedToken)
       if (submittedToken && !isCurrentSession(submittedToken)) return
+      commentCount.current = postDetail.comment_count
       setDetail(postDetail)
       if (postDetail.post.visible === POST_VISIBILITY.PUBLIC) {
         const page = await api.listComments(postId, { pageNo: 1, pageSize: COMMENT_PAGE_SIZE })
@@ -197,11 +201,13 @@ function PostThread({ postId }: { postId: number }) {
         setCommentPage(1)
         setHasMoreComments(page.hasMore && page.list.length > 0)
       } else {
+        patchHomePost(postId, null)
         setComments([])
         setHasMoreComments(false)
       }
     } catch (loadError) {
       if (submittedToken && !isCurrentSession(submittedToken)) return
+      if (loadError instanceof ApiError && loadError.code === 40402) patchHomePost(postId, null)
       if (submittedToken && handleSessionError(loadError, submittedToken)) {
         notify('info', '登录状态已失效', '已按访客身份重新加载。')
       }
@@ -209,7 +215,7 @@ function PostThread({ postId }: { postId: number }) {
     } finally {
       if (!submittedToken || isCurrentSession(submittedToken)) setLoading(false)
     }
-  }, [handleSessionError, isCurrentSession, notify, postId, token, validId])
+  }, [handleSessionError, isCurrentSession, notify, patchHomePost, postId, token, validId])
 
   useEffect(() => {
     void loadPost()
@@ -240,6 +246,7 @@ function PostThread({ postId }: { postId: number }) {
         ? await api.likePost(submittedToken, submittedPostId)
         : await api.unlikePost(submittedToken, submittedPostId)
       if (!isCurrentSession(submittedToken)) return
+      patchHomePost(submittedPostId, { like_count: result.like_count })
       setDetail((current) => current?.post.id === submittedPostId
         ? { ...current, is_liked: result.liked, like_count: result.like_count }
         : current)
@@ -275,6 +282,7 @@ function PostThread({ postId }: { postId: number }) {
       if (detail.post.is_pinned) {
         await api.unpinPost(submittedToken, postId)
         if (!isCurrentSession(submittedToken)) return
+        invalidateHome()
         setDetail((current) => current ? {
           ...current,
           post: { ...current.post, is_pinned: false, is_permanent: false, pinned_until: null },
@@ -284,6 +292,7 @@ function PostThread({ postId }: { postId: number }) {
         if (!duration) return
         const result = await api.pinPost(submittedToken, postId, duration)
         if (!isCurrentSession(submittedToken)) return
+        invalidateHome()
         setDetail((current) => current ? {
           ...current,
           post: { ...current.post, is_pinned: true, is_permanent: result.is_permanent, pinned_until: result.pinned_until },
@@ -304,14 +313,22 @@ function PostThread({ postId }: { postId: number }) {
     try {
       await api.deletePost(submittedToken, postId)
       if (!isCurrentSession(submittedToken)) return
+      patchHomePost(postId, null)
       setConfirmDeletePost(false)
       notify('success', '帖子已删除')
-      navigate('/', { replace: true })
+      navigate('/', { replace: true, state: homeState })
     } catch (actionError) {
       handlePostActionFailure('删除', actionError, submittedToken)
     } finally {
       setPostAction(null)
     }
+  }
+
+  const updateCommentCount = (delta: number) => {
+    const count = Math.max(0, commentCount.current + delta)
+    commentCount.current = count
+    patchHomePost(postId, { comment_count: count })
+    setDetail((current) => current ? { ...current, comment_count: count } : current)
   }
 
   const submitComment = async (event: FormEvent<HTMLFormElement>) => {
@@ -336,7 +353,7 @@ function PostThread({ postId }: { postId: number }) {
       if (!deletedCommentIds.current.has(createdComment.id)) {
         setComments((current) => mergeComments(current, [createdComment]))
       }
-      setDetail((current) => current ? { ...current, comment_count: current.comment_count + 1 } : current)
+      updateCommentCount(1)
       setCommentText('')
       notify('success', '评论已发布')
     } catch (commentError) {
@@ -377,7 +394,7 @@ function PostThread({ postId }: { postId: number }) {
       if (!isCurrentSession(submittedToken)) return
       deletedCommentIds.current.add(deleteTarget.id)
       setComments((current) => current.filter((comment) => comment.id !== deleteTarget.id))
-      setDetail((current) => current ? { ...current, comment_count: Math.max(0, current.comment_count - 1) } : current)
+      updateCommentCount(-1)
       setDeleteTarget(null)
       notify('success', '评论已删除')
     } catch (deleteError) {
@@ -405,7 +422,7 @@ function PostThread({ postId }: { postId: number }) {
           <div className="error-state__icon">{missing ? <LockKeyhole size={24} aria-hidden="true" /> : <RefreshCw size={24} aria-hidden="true" />}</div>
           <h2>{missing ? '这篇帖子不在这里' : '暂时无法打开'}</h2>
           <p>{missing ? '它可能已被删除、设为私密，或从未存在过。' : error}</p>
-          <button className="button button--dark" type="button" onClick={() => navigate('/')}>返回广场</button>
+          <button className="button button--dark" type="button" onClick={() => navigate('/', { state: homeState })}>返回广场</button>
         </div>
       </div>
     )
@@ -414,7 +431,7 @@ function PostThread({ postId }: { postId: number }) {
   return (
     <div className="page-wrap">
       <div className="page-header">
-        <Link className="back-link" to="/"><ArrowLeft size={17} aria-hidden="true" />回到广场</Link>
+        <Link className="back-link" to="/" state={homeState}><ArrowLeft size={17} aria-hidden="true" />回到广场</Link>
         {canWrite && (isOwner || isAdmin) && (
           <div className="page-header__actions" aria-label="帖子操作">
             {isOwner && <button className="button button--soft button--small" type="button" onClick={() => openComposer(detail.post)}>编辑这篇</button>}

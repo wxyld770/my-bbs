@@ -2,6 +2,7 @@ package user
 
 import (
 	"my-bbs/internal/authorization"
+	"my-bbs/internal/cache"
 	"my-bbs/internal/handler"
 	"my-bbs/internal/middleware"
 	"my-bbs/internal/repository/gormrepo"
@@ -20,10 +21,14 @@ type Module struct {
 }
 
 // Initialize 初始化用户模块
-func Initialize(db *gorm.DB, redisClient redis.Cmdable, admins authorization.AdminChecker) *Module {
+func Initialize(db *gorm.DB, redisClient redis.Cmdable, admins authorization.AdminChecker, postCaches ...*cache.PostCountCache) *Module {
+	var postReads *cache.PostCountCache
+	if len(postCaches) > 0 {
+		postReads = postCaches[0]
+	}
 	repo := gormrepo.NewUserRepository(db)
 	invitationRepo := gormrepo.NewInvitationRepository(db)
-	svc := service.NewUserServiceWithRedisAndInvitations(repo, invitationRepo, redisClient, admins)
+	svc := service.NewUserServiceWithPostCache(repo, invitationRepo, redisClient, postReads, admins)
 	hdl := handler.NewUserHandler(svc)
 	return &Module{Handler: hdl, userRepo: repo, redis: redisClient}
 }

@@ -109,7 +109,7 @@ func main() {
 
 	// 5. 初始化各模块（每个模块封装了自己的依赖）
 	postCountCache := postcache.NewPostCountCache(redisStores.LRU)
-	userMod := user.Initialize(db, redisStores.Persist, adminUsers)
+	userMod := user.Initialize(db, redisStores.Persist, adminUsers, postCountCache)
 	postMod := post.Initialize(db, redisStores.Persist, adminUsers, postCountCache)
 	commentMod := comment.Initialize(db, redisStores.Persist, postCountCache)
 	likeMod := like.Initialize(db, redisStores.Persist, postCountCache)

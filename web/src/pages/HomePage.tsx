@@ -1,166 +1,55 @@
 import { ArrowUp, Feather, MessageCircle, RefreshCw, Sparkles } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { PostCard } from '../components/PostCard'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
-import { api } from '../lib/api'
-import { getErrorMessage } from '../lib/errors'
 import { formatCount, getDisplayName } from '../lib/format'
-import type { HotPostItem, PostListItem } from '../types'
-import { PostCard } from '../components/PostCard'
-
-const PAGE_SIZE = 10
 
 export function HomePage() {
+  const location = useLocation()
   const { isAuthenticated, canWrite } = useAuth()
-  const { openAuth, openComposer, notify, contentVersion } = useUI()
-  const [posts, setPosts] = useState<PostListItem[]>([])
-  const [pageNo, setPageNo] = useState(1)
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState('')
-  const [loadMoreError, setLoadMoreError] = useState('')
+  const { openAuth, openComposer, notify, getHomeFeed } = useUI()
+  const returnKey: string | undefined = location.state?.returnHomeKey
+  const feed = useMemo(() => getHomeFeed(location.key, returnKey), [getHomeFeed, location.key, returnKey])
+  const { posts, hasMore, loading, loadingMore, error, loadMoreError, hotPosts, hotLoading, hotError } =
+    useSyncExternalStore(feed.subscribe, feed.read)
   const [showBackToTop, setShowBackToTop] = useState(false)
-  const [hotPosts, setHotPosts] = useState<HotPostItem[]>([])
-  const [hotLoading, setHotLoading] = useState(true)
-  const [hotError, setHotError] = useState('')
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null)
   const homeTitleRef = useRef<HTMLHeadingElement | null>(null)
-  const feedGenerationRef = useRef(0)
-  const firstPageInFlightRef = useRef(true)
-  const loadMoreInFlightRef = useRef(false)
-  const firstPageControllerRef = useRef<AbortController | null>(null)
-  const loadMoreControllerRef = useRef<AbortController | null>(null)
 
-  const loadFirstPage = useCallback(async () => {
-    const generation = feedGenerationRef.current + 1
-    feedGenerationRef.current = generation
-    firstPageControllerRef.current?.abort()
-    loadMoreControllerRef.current?.abort()
-    const controller = new AbortController()
-    firstPageControllerRef.current = controller
-    loadMoreControllerRef.current = null
-    firstPageInFlightRef.current = true
-    loadMoreInFlightRef.current = false
-    setLoading(true)
-    setLoadingMore(false)
-    setError('')
-    setLoadMoreError('')
-    setHasMore(false)
-    try {
-      const page = await api.listPosts({ pageNo: 1, pageSize: PAGE_SIZE }, controller.signal)
-      if (generation !== feedGenerationRef.current) return
-      setPosts(page.list)
-      setPageNo(1)
-      setHasMore(page.hasMore && page.list.length > 0)
-    } catch (loadError) {
-      if (generation !== feedGenerationRef.current) return
-      setError(getErrorMessage(loadError))
-    } finally {
-      if (firstPageControllerRef.current === controller) firstPageControllerRef.current = null
-      if (generation === feedGenerationRef.current) {
-        firstPageInFlightRef.current = false
-        setLoading(false)
-      }
-    }
-  }, [])
-
-  const loadHotPosts = useCallback(async () => {
-    setHotLoading(true)
-    setHotError('')
-    try {
-      const ranking = await api.listHotPosts()
-      setHotPosts(ranking.list)
-    } catch (loadError) {
-      setHotError(getErrorMessage(loadError))
-    } finally {
-      setHotLoading(false)
-    }
-  }, [])
+  useEffect(() => feed.enter(), [feed])
 
   useEffect(() => {
-    void loadFirstPage()
-    void loadHotPosts()
-  }, [contentVersion, loadFirstPage, loadHotPosts])
-
-  useEffect(() => () => {
-    feedGenerationRef.current += 1
-    firstPageControllerRef.current?.abort()
-    loadMoreControllerRef.current?.abort()
-  }, [])
-
-  const loadMore = useCallback(async () => {
-    if (loading || firstPageInFlightRef.current || !hasMore || loadMoreInFlightRef.current) return
-
-    const generation = feedGenerationRef.current
-    const nextPage = pageNo + 1
-    const controller = new AbortController()
-    loadMoreControllerRef.current = controller
-    loadMoreInFlightRef.current = true
-    setLoadingMore(true)
-    setLoadMoreError('')
-    try {
-      const page = await api.listPosts({ pageNo: nextPage, pageSize: PAGE_SIZE }, controller.signal)
-      if (generation !== feedGenerationRef.current) return
-      setPosts((current) => {
-        const knownIds = new Set(current.map((post) => post.id))
-        return [...current, ...page.list.filter((post) => !knownIds.has(post.id))]
-      })
-      setPageNo(nextPage)
-      setHasMore(page.hasMore && page.list.length > 0)
-    } catch (loadError) {
-      if (generation !== feedGenerationRef.current) return
-      setLoadMoreError(getErrorMessage(loadError))
-    } finally {
-      if (loadMoreControllerRef.current === controller) loadMoreControllerRef.current = null
-      if (generation === feedGenerationRef.current) {
-        loadMoreInFlightRef.current = false
-        setLoadingMore(false)
-      }
-    }
-  }, [hasMore, loading, pageNo])
+    if (posts.length === 0 && hasMore && !loadingMore && !loadMoreError) void feed.loadPage()
+  }, [feed, hasMore, loadMoreError, loadingMore, posts.length])
 
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current
     if (!sentinel || loading || loadingMore || !hasMore || loadMoreError) return
-    const generation = feedGenerationRef.current
-
+    let active = true
     const observer = new IntersectionObserver((entries) => {
-      if (
-        generation === feedGenerationRef.current &&
-        entries.some((entry) => entry.isIntersecting)
-      ) {
-        void loadMore()
-      }
+      if (active && entries.some((entry) => entry.isIntersecting)) void feed.loadPage()
     }, {
-      root: null,
       rootMargin: '0px 0px 420px 0px',
-      threshold: 0,
     })
-
     observer.observe(sentinel)
-    return () => observer.disconnect()
-  }, [hasMore, loadMore, loadMoreError, loading, loadingMore])
-
-  useEffect(() => {
-    let animationFrame: number | null = null
-
-    const updateVisibility = () => {
-      if (animationFrame !== null) return
-      animationFrame = window.requestAnimationFrame(() => {
-        setShowBackToTop(window.scrollY > 640)
-        animationFrame = null
-      })
-    }
-
-    updateVisibility()
-    window.addEventListener('scroll', updateVisibility, { passive: true })
     return () => {
-      window.removeEventListener('scroll', updateVisibility)
-      if (animationFrame !== null) window.cancelAnimationFrame(animationFrame)
+      active = false
+      observer.disconnect()
     }
-  }, [])
+  }, [feed, hasMore, loadMoreError, loading, loadingMore])
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: feed.scrollY, behavior: 'instant' })
+    const rememberPosition = () => {
+      feed.scrollY = window.scrollY
+      setShowBackToTop(window.scrollY > 640)
+    }
+    rememberPosition()
+    window.addEventListener('scroll', rememberPosition, { passive: true })
+    return () => window.removeEventListener('scroll', rememberPosition)
+  }, [feed, location.key])
 
   const scrollToTop = () => {
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -224,9 +113,9 @@ export function HomePage() {
               <div className="error-state__icon"><RefreshCw size={23} aria-hidden="true" /></div>
               <h2>广场暂时安静了</h2>
               <p>{error}</p>
-              <button className="button button--dark" type="button" onClick={() => void loadFirstPage()}>重新加载</button>
+              <button className="button button--dark" type="button" onClick={feed.loadPage}>重新加载</button>
             </div>
-          ) : posts.length === 0 ? (
+          ) : posts.length === 0 && !hasMore ? (
             <div className="empty-state">
               <div className="empty-state__icon"><MessageCircle size={24} aria-hidden="true" /></div>
               <h3>还没有人开口</h3>
@@ -236,13 +125,13 @@ export function HomePage() {
           ) : (
             <>
               <div className="post-list">
-                {posts.map((post) => <PostCard key={post.id} post={post} />)}
+                {posts.map((post) => <PostCard key={post.id} post={post} homeKey={location.key} />)}
               </div>
               <div className="infinite-scroll-status" aria-live="polite">
                 {loadMoreError ? (
                   <div className="infinite-scroll-status__error" role="alert">
                     <span>后面的内容暂时没有加载成功：{loadMoreError}</span>
-                    <button className="button button--soft button--small" type="button" onClick={() => void loadMore()}>
+                    <button className="button button--soft button--small" type="button" onClick={feed.loadPage}>
                       重试
                     </button>
                   </div>
@@ -279,7 +168,7 @@ export function HomePage() {
             ) : hotError ? (
               <div className="hot-list-card__empty" role="alert">
                 <span>榜单暂时没有加载成功：{hotError}</span>
-                <button className="button button--soft button--small" type="button" onClick={() => void loadHotPosts()}>
+                <button className="button button--soft button--small" type="button" onClick={feed.loadRanking}>
                   重新加载榜单
                 </button>
               </div>
@@ -287,7 +176,7 @@ export function HomePage() {
               <ol className="hot-list" role="list" aria-label="今日最热榜单">
                 {hotPosts.map((post, index) => (
                   <li key={post.id}>
-                    <Link className="hot-list__link" to={`/post/${post.id}`}>
+                    <Link className="hot-list__link" to={`/post/${post.id}`} state={{ fromHomeKey: location.key }}>
                       <span className="hot-list__rank">{String(index + 1).padStart(2, '0')}</span>
                       <span className="hot-list__body">
                         <strong>{post.title}</strong>

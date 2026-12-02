@@ -36,7 +36,7 @@ func Initialize(
 	commentRepo := gormrepo.NewCommentRepository(db)
 	likeRepo := gormrepo.NewLikeRepository(db)
 	svc := service.NewPostServiceWithCountCache(postRepo, userRepo, commentRepo, likeRepo, countCache, admins)
-	hotSvc := service.NewHotPostService(gormrepo.NewHotPostReader(db), userRepo)
+	hotSvc := service.NewHotPostServiceWithCache(gormrepo.NewHotPostReader(db), userRepo, countCache)
 	hdl := handler.NewPostHandler(svc, hotSvc)
 	return &Module{Handler: hdl, userRepo: userRepo, redis: redisClient}
 }

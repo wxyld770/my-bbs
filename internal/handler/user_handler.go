@@ -123,18 +123,13 @@ func (h *UserHandler) Logout(c *gin.Context) {
 }
 
 func (h *UserHandler) GetMe(c *gin.Context) {
-	userID, ok := middleware.GetUserID(c)
+	user, ok := middleware.GetAuthenticatedUser(c)
 	if !ok {
 		response.ReportError(c, bizerr.ErrUnauthorized)
 		return
 	}
 
-	user, err := h.userService.GetMe(c.Request.Context(), userID)
-	if err != nil {
-		response.ReportError(c, err)
-		return
-	}
-
+	c.Header("Cache-Control", "private, no-store")
 	response.OK(c, httpresp.NewCurrentUserProfileResponse(user, h.userService.IsAdminUsername(user.Username)))
 }
 

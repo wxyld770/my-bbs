@@ -76,6 +76,50 @@ func TestPostCountCache_NilClientIsDisabled(t *testing.T) {
 	}
 }
 
+func TestPostCountCache_DelayedBatchCannotOverwriteAnInvalidatedPost(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	counts := postcache.NewPostCountCache(client)
+	ctx := context.Background()
+
+	_, err := counts.LoadLikeCounts(ctx, []uint{1, 2, 3}, func(context.Context, []uint) (map[uint]int64, error) {
+		// The first SQL read has seen 4 likes. Another request adds a like
+		// and completes a fresh read before the first result reaches Redis.
+		disconnected, cancel := context.WithCancel(ctx)
+		cancel()
+		counts.DeleteLikeCounts(disconnected, 1, 3)
+		_, err := counts.LoadLikeCounts(ctx, []uint{1}, func(context.Context, []uint) (map[uint]int64, error) {
+			return map[uint]int64{1: 5}, nil
+		})
+		return map[uint]int64{1: 4, 2: 9, 3: 2}, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := counts.GetLikeCounts(ctx, []uint{1, 2, 3}); !equalCounts(got, map[uint]int64{1: 5, 2: 9}) {
+		t.Fatalf("got %v, want current count 5, unaffected count 9 and a cache miss for post 3", got)
+	}
+}
+
+func TestPostCountCache_OfflineBatchLoadsFromDatabase(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	counts := postcache.NewPostCountCache(client)
+	got, err := counts.LoadCommentCounts(context.Background(), []uint{1, 0, 1, 2}, func(_ context.Context, ids []uint) (map[uint]int64, error) {
+		if len(ids) != 2 || ids[0] != 1 || ids[1] != 2 {
+			t.Fatalf("unexpected missing IDs %v", ids)
+		}
+		return map[uint]int64{2: 3}, nil
+	})
+	if err != nil || !equalCounts(got, map[uint]int64{1: 0, 2: 3}) {
+		t.Fatalf("offline counts = %v, err = %v", got, err)
+	}
+}
+
 func equalCounts(left, right map[uint]int64) bool {
 	if len(left) != len(right) {
 		return false

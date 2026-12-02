@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"my-bbs/internal/authorization"
@@ -106,49 +107,74 @@ func (s *PostService) CreatePost(ctx context.Context, userID uint, title, conten
 		Content: content,
 		Visible: model.VisiblePublic,
 	}
-	return s.postRepo.CreatePost(ctx, post)
+	return s.afterPostWrite(ctx, s.postRepo.CreatePost(ctx, post))
 }
+
+var errPrivatePost = errors.New("private post")
 
 // GetPostByID 根据 ID 获取帖子详情。
 // 公开帖任何人可读；私密帖仅作者可读（viewerID 为作者）。viewerID>0 时填充 is_liked。
 func (s *PostService) GetPostByID(ctx context.Context, id uint, viewerID uint) (*PostDetail, error) {
-	post, err := s.postRepo.FindPostByID(ctx, id)
+	post, err := s.readPostWithAuthor(ctx, id, viewerID)
 	if err != nil {
 		return nil, err
 	}
-	if post == nil {
-		return nil, bizerr.ErrPostNotFound
-	}
-	if post.IsPrivate() && post.UserID != viewerID {
-		return nil, bizerr.ErrPostNotFound
-	}
-	if err := s.fillUsers(ctx, []*model.Post{post}); err != nil {
-		return nil, err
-	}
-
-	likeCounts, err := s.loadLikeCounts(ctx, []uint{id})
+	likes, err := s.loadLikeCounts(ctx, []uint{id})
 	if err != nil {
 		return nil, err
 	}
-	commentCounts, err := s.loadCommentCounts(ctx, []uint{id})
+	comments, err := s.loadCommentCounts(ctx, []uint{id})
 	if err != nil {
 		return nil, err
 	}
-
-	isLiked := false
+	detail := &PostDetail{Post: *post, LikeCount: likes[id], CommentCount: comments[id]}
 	if viewerID > 0 {
-		isLiked, err = s.likeRepo.ExistsByUserAndPost(ctx, viewerID, id)
+		detail.IsLiked, err = s.likeRepo.ExistsByUserAndPost(ctx, viewerID, id)
 		if err != nil {
 			return nil, err
 		}
 	}
+	return detail, nil
+}
 
-	return &PostDetail{
-		Post:         *post,
-		LikeCount:    likeCounts[id],
-		CommentCount: commentCounts[id],
-		IsLiked:      isLiked,
-	}, nil
+func (s *PostService) readPostWithAuthor(ctx context.Context, id, viewerID uint) (*model.Post, error) {
+	var private *model.Post
+	post, err := postcache.ReadPosts(ctx, s.countCache, fmt.Sprintf("detail:%d", id), func(ctx context.Context) (*model.Post, error) {
+		post, err := s.postRepo.FindPostByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if post == nil {
+			return nil, bizerr.ErrPostNotFound
+		}
+		if post.IsPrivate() {
+			private = post
+			return nil, errPrivatePost
+		}
+		return post, s.fillUsers(ctx, []*model.Post{post})
+	}, func(ctx context.Context, cached *model.Post) (bool, error) {
+		if cached == nil || cached.ID != id || cached.Visible != model.VisiblePublic {
+			return false, nil
+		}
+		return s.postRepo.PublicPostsCurrent(ctx, []uint{id}, time.Time{})
+	})
+	if !errors.Is(err, errPrivatePost) {
+		return post, err
+	}
+	if viewerID == 0 {
+		return nil, bizerr.ErrPostNotFound
+	}
+	// A coalesced caller receives the private marker only. Check its own viewer.
+	if private == nil {
+		private, err = s.postRepo.FindPostByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if private == nil || (private.IsPrivate() && private.UserID != viewerID) {
+		return nil, bizerr.ErrPostNotFound
+	}
+	return private, s.fillUsers(ctx, []*model.Post{private})
 }
 
 // GetPostsByUser 分页获取某用户的帖子（个人主页，含私密，无限下拉）
@@ -190,11 +216,28 @@ func (s *PostService) GetPublicPostsByUser(ctx context.Context, targetUserID uin
 // GetAllPosts 分页获取公开帖子（广场，无限下拉）
 func (s *PostService) GetAllPosts(ctx context.Context, q pagination.Query) (pagination.Result[PostSummary], error) {
 	q.Normalize()
-	posts, err := s.postRepo.FindPublicPosts(ctx, q.Offset(), q.PageSize)
+	type publicPage struct {
+		Posts     []model.Post
+		OrderedAt time.Time
+	}
+	page, err := postcache.ReadPosts(ctx, s.countCache, fmt.Sprintf("page:%d:%d", q.PageNo, q.PageSize), func(ctx context.Context) (publicPage, error) {
+		orderedAt := time.Now()
+		posts, err := s.postRepo.FindPublicPosts(ctx, q.Offset(), q.PageSize)
+		if err != nil {
+			return publicPage{}, err
+		}
+		return publicPage{Posts: posts, OrderedAt: orderedAt}, s.fillUsers(ctx, toPostPtrs(posts))
+	}, func(ctx context.Context, page publicPage) (bool, error) {
+		ids := make([]uint, len(page.Posts))
+		for i := range page.Posts {
+			ids[i] = page.Posts[i].ID
+		}
+		return s.postRepo.PublicPostsCurrent(ctx, ids, page.OrderedAt)
+	})
 	if err != nil {
 		return pagination.Result[PostSummary]{}, err
 	}
-	summaries, err := s.summarizePosts(ctx, posts)
+	summaries, err := s.withPostCounts(ctx, page.Posts)
 	if err != nil {
 		return pagination.Result[PostSummary]{}, err
 	}
@@ -234,7 +277,7 @@ func (s *PostService) UpdatePost(ctx context.Context, postID uint, userID uint, 
 	if _, err := requireActiveActor(ctx, s.userRepo, userID); err != nil {
 		return err
 	}
-	return mapPostMutationError(s.postRepo.UpdatePost(ctx, postID, title, content))
+	return s.afterPostWrite(ctx, mapPostMutationError(s.postRepo.UpdatePost(ctx, postID, title, content)))
 }
 
 // DeletePost 删除帖子，作者和管理员均可操作。
@@ -252,6 +295,7 @@ func (s *PostService) DeletePost(ctx context.Context, postID uint, userID uint) 
 		s.countCache.DeleteLikeCounts(ctx, postID)
 		s.countCache.DeleteCommentCounts(ctx, postID)
 	}
+	s.countCache.InvalidatePostReads(ctx)
 	return nil
 }
 
@@ -280,6 +324,7 @@ func (s *PostService) PinPost(ctx context.Context, postID uint, userID uint, dur
 	if err := mapPostMutationError(s.postRepo.SetPostPinnedUntil(ctx, postID, &pinnedUntil)); err != nil {
 		return time.Time{}, err
 	}
+	s.countCache.InvalidatePostReads(ctx)
 	return pinnedUntil, nil
 }
 
@@ -295,7 +340,7 @@ func (s *PostService) UnpinPost(ctx context.Context, postID uint, userID uint) e
 	if post == nil {
 		return bizerr.ErrPostNotFound
 	}
-	return mapPostMutationError(s.postRepo.SetPostPinnedUntil(ctx, postID, nil))
+	return s.afterPostWrite(ctx, mapPostMutationError(s.postRepo.SetPostPinnedUntil(ctx, postID, nil)))
 }
 
 // SetPostVisible 设置帖子可见性，需验证当前用户是否为作者
@@ -309,7 +354,14 @@ func (s *PostService) SetPostVisible(ctx context.Context, postID uint, userID ui
 	if _, err := s.requireAuthor(ctx, postID, userID); err != nil {
 		return err
 	}
-	return mapPostMutationError(s.postRepo.UpdatePostVisible(ctx, postID, visible))
+	return s.afterPostWrite(ctx, mapPostMutationError(s.postRepo.UpdatePostVisible(ctx, postID, visible)))
+}
+
+func (s *PostService) afterPostWrite(ctx context.Context, err error) error {
+	if err == nil {
+		s.countCache.InvalidatePostReads(ctx)
+	}
+	return err
 }
 
 // requireAuthor 加载帖子并校验当前用户是否为作者
@@ -425,6 +477,10 @@ func (s *PostService) summarizePosts(ctx context.Context, posts []model.Post) ([
 	if err := s.fillUsers(ctx, toPostPtrs(posts)); err != nil {
 		return nil, err
 	}
+	return s.withPostCounts(ctx, posts)
+}
+
+func (s *PostService) withPostCounts(ctx context.Context, posts []model.Post) ([]PostSummary, error) {
 	if len(posts) == 0 {
 		return []PostSummary{}, nil
 	}
@@ -455,68 +511,11 @@ func (s *PostService) summarizePosts(ctx context.Context, posts []model.Post) ([
 }
 
 func (s *PostService) loadLikeCounts(ctx context.Context, postIDs []uint) (map[uint]int64, error) {
-	cached := map[uint]int64{}
-	if s.countCache != nil {
-		cached = s.countCache.GetLikeCounts(ctx, postIDs)
-	}
-	return loadPostCounts(ctx, postIDs, cached, s.likeRepo.CountByPostIDs, func(values map[uint]int64) {
-		if s.countCache != nil {
-			s.countCache.SetLikeCounts(ctx, values)
-		}
-	})
+	return s.countCache.LoadLikeCounts(ctx, postIDs, s.likeRepo.CountByPostIDs)
 }
 
 func (s *PostService) loadCommentCounts(ctx context.Context, postIDs []uint) (map[uint]int64, error) {
-	cached := map[uint]int64{}
-	if s.countCache != nil {
-		cached = s.countCache.GetCommentCounts(ctx, postIDs)
-	}
-	return loadPostCounts(ctx, postIDs, cached, s.commentRepo.CountByPostIDs, func(values map[uint]int64) {
-		if s.countCache != nil {
-			s.countCache.SetCommentCounts(ctx, values)
-		}
-	})
-}
-
-func loadPostCounts(
-	ctx context.Context,
-	postIDs []uint,
-	cached map[uint]int64,
-	load func(context.Context, []uint) (map[uint]int64, error),
-	store func(map[uint]int64),
-) (map[uint]int64, error) {
-	counts := make(map[uint]int64, len(postIDs))
-	missing := make([]uint, 0, len(postIDs))
-	seenMissing := make(map[uint]struct{}, len(postIDs))
-	for _, postID := range postIDs {
-		if value, ok := cached[postID]; ok {
-			counts[postID] = value
-			continue
-		}
-		if postID == 0 {
-			continue
-		}
-		if _, seen := seenMissing[postID]; !seen {
-			seenMissing[postID] = struct{}{}
-			missing = append(missing, postID)
-		}
-	}
-	if len(missing) == 0 {
-		return counts, nil
-	}
-
-	loaded, err := load(ctx, missing)
-	if err != nil {
-		return nil, err
-	}
-	toCache := make(map[uint]int64, len(missing))
-	for _, postID := range missing {
-		value := loaded[postID]
-		counts[postID] = value
-		toCache[postID] = value
-	}
-	store(toCache)
-	return counts, nil
+	return s.countCache.LoadCommentCounts(ctx, postIDs, s.commentRepo.CountByPostIDs)
 }
 
 func toPostPtrs(posts []model.Post) []*model.Post {

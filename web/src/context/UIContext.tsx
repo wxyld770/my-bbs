@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from 'react'
 import type { Post } from '../types'
+import { useAuth } from './AuthContext'
+import { createHomeFeedCache } from '../lib/homeFeed'
 
 export type AuthMode = 'login' | 'register'
 export type ToastTone = 'success' | 'error' | 'info'
@@ -24,7 +26,7 @@ export type ComposerState =
   | { mode: 'edit'; post: Post }
   | null
 
-interface UIContextValue {
+interface UIContextValue extends ReturnType<typeof createHomeFeedCache> {
   authMode: AuthMode | null
   composer: ComposerState
   toasts: ToastItem[]
@@ -36,6 +38,7 @@ interface UIContextValue {
   notify: (tone: ToastTone, title: string, message?: string) => void
   dismissToast: (id: number) => void
   refreshContent: () => void
+  invalidateHome: () => void
 }
 
 const UIContext = createContext<UIContextValue | null>(null)
@@ -45,6 +48,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [composer, setComposer] = useState<ComposerState>(null)
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const [contentVersion, setContentVersion] = useState(0)
+  const [homeVersion, setHomeVersion] = useState(0)
+  const { token } = useAuth()
+  const homeCache = useMemo(createHomeFeedCache, [token, contentVersion, homeVersion])
+  const invalidateHome = useCallback(() => setHomeVersion((value) => value + 1), [])
   const nextToastId = useRef(1)
 
   const openAuth = useCallback((mode: AuthMode = 'login') => setAuthMode(mode), [])
@@ -84,6 +91,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
       notify,
       dismissToast,
       refreshContent,
+      ...homeCache,
+      invalidateHome,
     }),
     [
       authMode,
@@ -96,6 +105,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
       openAuth,
       openComposer,
       refreshContent,
+      homeCache,
+      invalidateHome,
       toasts,
     ],
   )

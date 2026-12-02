@@ -14,10 +14,11 @@ import { PinControl } from './PinControl'
 interface PostCardProps {
   post: PostListItem
   manageable?: boolean
+  homeKey?: string
   onChanged?: () => void
 }
 
-export function PostCard({ post, manageable = false, onChanged }: PostCardProps) {
+export function PostCard({ post, manageable = false, homeKey, onChanged }: PostCardProps) {
   const { token, user, canWrite, isCurrentSession, handleSessionError } = useAuth()
   const { openAuth, openComposer, notify, refreshContent } = useUI()
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -134,7 +135,7 @@ export function PostCard({ post, manageable = false, onChanged }: PostCardProps)
   return (
     <>
       <article className={`post-card${hasActions ? ' post-card--manageable' : ''}${post.is_pinned ? ' post-card--pinned' : ''}`}>
-        <Link className={`post-card__link${hasTags ? ' post-card__link--manageable' : ''}`} to={`/post/${post.id}`}>
+        <Link className={`post-card__link${hasTags ? ' post-card__link--manageable' : ''}`} to={`/post/${post.id}`} state={homeKey ? { fromHomeKey: homeKey } : undefined}>
           <div className="post-card__meta">
             <Avatar user={post.user} size="sm" />
             <div className="post-card__author">

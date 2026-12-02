@@ -11,6 +11,7 @@ import (
 
 	"my-bbs/internal/authorization"
 	"my-bbs/internal/authsession"
+	"my-bbs/internal/cache"
 	"my-bbs/internal/model"
 	"my-bbs/internal/repository"
 	"my-bbs/pkg/bcrypt"
@@ -25,6 +26,7 @@ type UserService struct {
 	invitationRepo repository.InvitationRepository
 	redis          redis.Cmdable
 	admins         authorization.AdminChecker
+	postReads      *cache.PostCountCache
 }
 
 func NewUserService(userRepo repository.UserRepository, adminCheckers ...authorization.AdminChecker) *UserService {
@@ -53,11 +55,21 @@ func NewUserServiceWithRedis(
 	return &UserService{userRepo: userRepo, redis: redisCommands, admins: firstAdminChecker(adminCheckers)}
 }
 
-// NewUserServiceWithRedisAndInvitations 注入用户模块的全部生产依赖。
+// NewUserServiceWithRedisAndInvitations 注入会话和邀请码依赖。
 func NewUserServiceWithRedisAndInvitations(
 	userRepo repository.UserRepository,
 	invitationRepo repository.InvitationRepository,
 	redisCommands redis.Cmdable,
+	adminCheckers ...authorization.AdminChecker,
+) *UserService {
+	return NewUserServiceWithPostCache(userRepo, invitationRepo, redisCommands, nil, adminCheckers...)
+}
+
+func NewUserServiceWithPostCache(
+	userRepo repository.UserRepository,
+	invitationRepo repository.InvitationRepository,
+	redisCommands redis.Cmdable,
+	postReads *cache.PostCountCache,
 	adminCheckers ...authorization.AdminChecker,
 ) *UserService {
 	return &UserService{
@@ -65,6 +77,7 @@ func NewUserServiceWithRedisAndInvitations(
 		invitationRepo: invitationRepo,
 		redis:          redisCommands,
 		admins:         firstAdminChecker(adminCheckers),
+		postReads:      postReads,
 	}
 }
 
@@ -327,6 +340,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID uint, nickname, 
 		}
 		return err
 	}
+	s.postReads.InvalidatePostReads(ctx)
 	return nil
 }
 
@@ -369,6 +383,7 @@ func (s *UserService) UpdateAvatar(ctx context.Context, userID uint, rawAvatarUR
 			return err
 		}
 	}
+	s.postReads.InvalidatePostReads(ctx)
 	return nil
 }
 
@@ -424,6 +439,7 @@ func (s *UserService) SetUserStatus(ctx context.Context, actorID, targetID uint,
 		}
 		return err
 	}
+	s.postReads.InvalidatePostReads(ctx)
 	return nil
 }
 

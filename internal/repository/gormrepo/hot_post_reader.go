@@ -19,6 +19,10 @@ func NewHotPostReader(db *gorm.DB) *HotPostReader {
 	return &HotPostReader{db: db}
 }
 
+func (r *HotPostReader) PublicPostsCurrent(ctx context.Context, ids []uint, orderedAt time.Time) (bool, error) {
+	return publicPostsCurrent(ctx, r.db, ids, orderedAt)
+}
+
 type hotPostRow struct {
 	model.Post   `gorm:"embedded"`
 	LikeCount    int64 `gorm:"column:like_count"`

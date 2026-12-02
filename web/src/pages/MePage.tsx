@@ -21,7 +21,7 @@ interface PostsRequest {
 
 export function MePage() {
   const { token, user, isAuthenticated, isBootstrapping, canWrite, refreshUser, logout, isCurrentSession, handleSessionError } = useAuth()
-  const { openAuth, openComposer, notify, contentVersion } = useUI()
+  const { openAuth, openComposer, notify, contentVersion, invalidateHome } = useUI()
   const [posts, setPosts] = useState<PostListItem[]>([])
   const [pageNo, setPageNo] = useState(1)
   const [hasMore, setHasMore] = useState(false)
@@ -212,6 +212,7 @@ export function MePage() {
     setProfileError('')
     try {
       await api.updateProfile(submittedToken, { nickname: nickname.trim(), introduction: introduction.trim() })
+      invalidateHome()
       if (!isCurrentSession(submittedToken)) return
       await refreshUser()
       if (!isCurrentSession(submittedToken)) return
@@ -233,6 +234,7 @@ export function MePage() {
     setAvatarError('')
     try {
       await api.updateAvatar(submittedToken, { avatar_url: avatarURL.trim() })
+      invalidateHome()
       if (!isCurrentSession(submittedToken)) return
       await refreshUser()
       if (!isCurrentSession(submittedToken)) return

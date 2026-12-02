@@ -19,7 +19,7 @@ import (
 
 const (
 	userIDContextKey         = "userID"
-	userStatusContextKey     = "userStatus"
+	authUserContextKey       = "authUser"
 	sessionVersionContextKey = "sessionVersion"
 	tokenIDContextKey        = "tokenID"
 	tokenExpiresAtContextKey = "tokenExpiresAt"
@@ -86,7 +86,7 @@ func Auth(users UserLookup, commands redis.Cmdable) gin.HandlerFunc {
 		}
 		logger.Info("authentication succeeded | request_id=%s | user_id=%d", GetRequestID(c), claims.UserID)
 		setTokenContext(c, claims)
-		c.Set(userStatusContextKey, user.Status)
+		c.Set(authUserContextKey, user)
 		c.Next()
 	}
 }
@@ -95,13 +95,12 @@ func Auth(users UserLookup, commands redis.Cmdable) gin.HandlerFunc {
 // 必须放在 Auth 之后；上下文缺少状态时按未授权失败，避免误放行。
 func RequireActiveUser() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		value, exists := c.Get(userStatusContextKey)
-		status, ok := value.(uint)
-		if !exists || !ok {
+		user, ok := GetAuthenticatedUser(c)
+		if !ok {
 			response.ReportError(c, bizerr.ErrUnauthorized)
 			return
 		}
-		if status != model.UserStatusNormal {
+		if !user.IsActive() {
 			response.ReportError(c, bizerr.ErrUserMuted)
 			return
 		}
@@ -151,6 +150,13 @@ func OptionalAuth(users UserLookup, commands redis.Cmdable) gin.HandlerFunc {
 		setTokenContext(c, claims)
 		c.Next()
 	}
+}
+
+// GetAuthenticatedUser 复用本次 Auth 已校验的数据库快照。
+func GetAuthenticatedUser(c *gin.Context) (*model.User, bool) {
+	value, _ := c.Get(authUserContextKey)
+	user, ok := value.(*model.User)
+	return user, ok && user != nil
 }
 
 // GetUserID 从上下文中获取用户 ID

@@ -69,6 +69,7 @@ func (s *CommentService) CreateComment(ctx context.Context, postID, userID uint,
 	}
 	if s.countCache != nil {
 		s.countCache.DeleteCommentCounts(ctx, postID)
+		s.countCache.InvalidateHotPosts(ctx)
 	}
 	return comment, nil
 }
@@ -112,6 +113,7 @@ func (s *CommentService) DeleteComment(ctx context.Context, commentID, userID ui
 	}
 	if s.countCache != nil {
 		s.countCache.DeleteCommentCounts(ctx, comment.PostID)
+		s.countCache.InvalidateHotPosts(ctx)
 	}
 	return nil
 }

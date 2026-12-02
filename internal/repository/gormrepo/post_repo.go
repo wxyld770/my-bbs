@@ -24,6 +24,25 @@ func NewPostRepository(db *gorm.DB) *PostRepository {
 	return &PostRepository{db: db}
 }
 
+func (r *PostRepository) PublicPostsCurrent(ctx context.Context, ids []uint, orderedAt time.Time) (bool, error) {
+	return publicPostsCurrent(ctx, r.db, ids, orderedAt)
+}
+
+func publicPostsCurrent(ctx context.Context, db *gorm.DB, ids []uint, orderedAt time.Time) (bool, error) {
+	if len(ids) == 0 {
+		return true, nil
+	}
+	query := db.WithContext(ctx).Model(&model.Post{}).Where("id IN ? AND visible = ?", ids, model.VisiblePublic)
+	if !orderedAt.IsZero() {
+		// An expired pin on another page can also change the order of this page.
+		expired := db.Model(&model.Post{}).Select("1").Where("visible = ? AND pinned_until > ? AND pinned_until <= ?", model.VisiblePublic, orderedAt, time.Now())
+		query = query.Where("NOT EXISTS (?)", expired)
+	}
+	var count int64
+	err := query.Count(&count).Error
+	return count == int64(len(ids)), translateError(err)
+}
+
 func (r *PostRepository) CreatePost(ctx context.Context, post *model.Post) error {
 	return translateError(r.db.WithContext(ctx).Create(post).Error)
 }

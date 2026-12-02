@@ -236,11 +236,16 @@ Redis 的 `maxmemory` 和淘汰策略作用于整个实例，不能给同一实�
 - **LRU Redis**（默认 `localhost:6380`）：`maxmemory 256mb`、
   `maxmemory-policy allkeys-lru`、`maxmemory-samples 10`，并关闭 RDB、AOF 和持久卷。
   达到上限后 Redis 会优先淘汰最久未使用的 Key。Redis LRU 是采样近似算法，不保证
-  每次都选中全局绝对最旧的 Key。当前用于缓存帖子的点赞数和评论数，Key 为
-  `mybbs:v1:lru:post:<postID>:likes-count` 与
-  `mybbs:v1:lru:post:<postID>:comments-count`，TTL 为 30 秒。列表和详情仍先从数据库读取
-  帖子本身、可见性和作者信息，`is_liked` 也始终按当前用户查库，因此缓存过期或失效
-  不会暴露私密帖或混入用户态数据。
+  每次都选中全局绝对最旧的 Key。它缓存广场分页、今日热榜、公开帖子详情和互动计数，
+  默认有效期为 30 秒。热榜按站点自然日区分，分页按页码和每页条数区分。
+
+广场和热榜命中时通过一次批量查询复核帖子可见性，广场还检查是否有置顶到期影响排序。
+公开详情命中时仍校验该帖的可见性，登录读者的 `is_liked` 按当前账号单独读取。
+私密详情由服务端逐次校验作者身份。登录态首页使用的 `GET /api/user/me` 直接复用本次
+鉴权读出的账号，响应带有 `Cache-Control: private, no-store`。
+
+浏览器在当前标签页保留已加载的广场分页、榜单和滚动位置。从详情后退或点击「回到广场」
+可继续原来的阅读。主动重新进入广场时，超过 5 分钟会重新加载；刷新页面也会重新获取数据。
 
 这里的 **`256mb` 按 Redis 语义等于 256 MiB（268,435,456 字节）**，是 Redis 用于
 `maxmemory` 判定的数据内存，不是 Redis 进程 RSS 的硬上限；
@@ -372,9 +377,8 @@ persistRedis := redisStores.Persist
 lruRedis := redisStores.LRU
 ```
 
-向业务层接入 Redis 时按数据性质显式选择实例。Token 撤销 Service 只接收
-`persistRedis`；`internal/cache.PostCountCache` 只接收 `lruRedis`，并由帖子、点赞和
-评论 Service 共享：
+向业务层接入 Redis 时按数据性质显式选择实例。Token 撤销使用 `persistRedis`。
+帖子、热榜、点赞、评论和用户资料服务共享由 `lruRedis` 创建的 `PostCountCache`。
 
 ```go
 type PersistentStateService struct {
@@ -391,8 +395,8 @@ postCountCache := cache.NewPostCountCache(lruRedis)
 依赖链为 `main → redisstore.OpenStores/Close → cache/module → service`；两个客户端均由
 `main` 通过 `OpenStores` 创建、核验角色并统一幂等关闭。任一实例连接或启动角色检查
 失败都会清理已打开的连接并拒绝启动。Service 不创建或关闭连接。Persist Redis 注入
-Token 撤销 Service 和认证中间件；LRU Redis 只通过 `PostCountCache` 缓存可重建的互动
-计数，不纳入运行期 `/readyz`。
+Token 撤销 Service 和认证中间件。LRU Redis 缓存可重建的帖子与互动数据，
+运行期 `/readyz` 检查数据库和 Persist Redis。
 
 #### Token 撤销
 

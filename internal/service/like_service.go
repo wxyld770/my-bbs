@@ -77,6 +77,7 @@ func (s *LikeService) result(ctx context.Context, postID uint, liked bool) (*Lik
 		// DB 写入已完成后先失效缓存；即使随后的统计失败，也不能继续暴露旧值。
 		// 写请求之间可能交错，因此不在这里回写可能已经过时的精确计数。
 		s.countCache.DeleteLikeCounts(ctx, postID)
+		s.countCache.InvalidateHotPosts(ctx)
 	}
 	count, err := s.likeRepo.CountByPostID(ctx, postID)
 	if err != nil {

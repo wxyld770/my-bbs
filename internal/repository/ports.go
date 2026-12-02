@@ -61,9 +61,15 @@ type PostReader interface {
 	FindPostByID(ctx context.Context, id uint) (*model.Post, error)
 }
 
+type PublicPostValidator interface {
+	// A nonzero orderedAt also checks for pins that expired since the page was sorted.
+	PublicPostsCurrent(ctx context.Context, ids []uint, orderedAt time.Time) (bool, error)
+}
+
 // PostRepository 是帖子用例所需的完整持久化端口。
 type PostRepository interface {
 	PostReader
+	PublicPostValidator
 	CreatePost(ctx context.Context, post *model.Post) error
 	FindPublicPosts(ctx context.Context, offset, limit int) ([]model.Post, error)
 	FindPostsByUserID(ctx context.Context, userID uint, offset, limit int) ([]model.Post, error)
@@ -85,6 +91,7 @@ type PostEngagement struct {
 
 // HotPostReader 是热榜用例所需的只读端口。
 type HotPostReader interface {
+	PublicPostValidator
 	FindPublicPostEngagements(
 		ctx context.Context,
 		publishedFrom time.Time,

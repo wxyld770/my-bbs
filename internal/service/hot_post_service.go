@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"my-bbs/internal/cache"
 	"my-bbs/internal/model"
 	"my-bbs/internal/repository"
 )
@@ -32,6 +33,7 @@ type HotPostSummary struct {
 type HotPostService struct {
 	hotPostRepo repository.HotPostReader
 	userRepo    repository.UserReader
+	readCache   *cache.PostCountCache
 	now         Clock
 }
 
@@ -40,11 +42,20 @@ func NewHotPostService(
 	userRepo repository.UserReader,
 	clocks ...Clock,
 ) *HotPostService {
+	return NewHotPostServiceWithCache(hotPostRepo, userRepo, nil, clocks...)
+}
+
+func NewHotPostServiceWithCache(
+	hotPostRepo repository.HotPostReader,
+	userRepo repository.UserReader,
+	readCache *cache.PostCountCache,
+	clocks ...Clock,
+) *HotPostService {
 	now := Clock(time.Now)
 	if len(clocks) > 0 && clocks[0] != nil {
 		now = clocks[0]
 	}
-	return &HotPostService{hotPostRepo: hotPostRepo, userRepo: userRepo, now: now}
+	return &HotPostService{hotPostRepo: hotPostRepo, userRepo: userRepo, readCache: readCache, now: now}
 }
 
 // GetTodayHotPosts 返回昨日和今日发布的公开帖子热榜。
@@ -52,6 +63,18 @@ func NewHotPostService(
 func (s *HotPostService) GetTodayHotPosts(ctx context.Context) ([]HotPostSummary, error) {
 	now := s.now().In(time.Local)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	return cache.ReadHotPosts(ctx, s.readCache, "hot:"+today.Format(time.DateOnly), func(ctx context.Context) ([]HotPostSummary, error) {
+		return s.rank(ctx, today)
+	}, func(ctx context.Context, rows []HotPostSummary) (bool, error) {
+		ids := make([]uint, 0, len(rows))
+		for _, row := range rows {
+			ids = append(ids, row.Post.ID)
+		}
+		return s.hotPostRepo.PublicPostsCurrent(ctx, ids, time.Time{})
+	})
+}
+
+func (s *HotPostService) rank(ctx context.Context, today time.Time) ([]HotPostSummary, error) {
 	publishedFrom := today.AddDate(0, 0, -1)
 	publishedBefore := today.AddDate(0, 0, 1)
 

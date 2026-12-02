@@ -15,7 +15,13 @@ import { UserPage } from './pages/UserPage'
 function ScrollToTop() {
   const { pathname, search } = useLocation()
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    const previous = window.history.scrollRestoration
+    window.history.scrollRestoration = 'manual'
+    return () => { window.history.scrollRestoration = previous }
+  }, [])
+
+  useEffect(() => {
+    if (pathname !== '/') window.scrollTo({ top: 0, behavior: 'instant' })
   }, [pathname, search])
   return null
 }
