@@ -5,8 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
+	"my-bbs/internal/cache"
 	"my-bbs/internal/model"
 	"my-bbs/internal/repository"
 	"my-bbs/pkg/bizerr"
@@ -52,7 +54,11 @@ func ParseCommentCursor(postID uint, token string) (*repository.CommentPosition,
 }
 
 func (s *CommentService) GetCommentContext(ctx context.Context, postID uint, q repository.CommentWindowQuery) (CommentContext, error) {
-	window, err := s.commentRepo.FindCommentWindow(ctx, postID, q)
+	window, err := cache.ReadComments(ctx, s.countCache, postID, commentWindowKey(q), func(ctx context.Context) (repository.CommentWindow, error) {
+		return s.commentRepo.FindCommentWindow(ctx, postID, q)
+	}, func(ctx context.Context, window repository.CommentWindow) (bool, error) {
+		return s.commentsCurrent(ctx, postID, window.List)
+	})
 	switch {
 	case errors.Is(err, repository.ErrPublicPostNotFound):
 		return CommentContext{}, bizerr.ErrPostNotFound
@@ -72,4 +78,22 @@ func (s *CommentService) GetCommentContext(ctx context.Context, postID uint, q r
 		result.After = commentCursor(postID, window.List[len(window.List)-1])
 	}
 	return result, nil
+}
+
+func commentWindowKey(q repository.CommentWindowQuery) string {
+	if q.Before != nil {
+		return fmt.Sprintf("before:%d:%s", q.Before.ID, q.Before.CreateTime.UTC().Format(time.RFC3339Nano))
+	}
+	if q.After != nil {
+		return fmt.Sprintf("after:%d:%s", q.After.ID, q.After.CreateTime.UTC().Format(time.RFC3339Nano))
+	}
+	return fmt.Sprintf("at:%d", q.CommentID)
+}
+
+func (s *CommentService) commentsCurrent(ctx context.Context, postID uint, comments []model.Comment) (bool, error) {
+	ids := make([]uint, len(comments))
+	for i := range comments {
+		ids[i] = comments[i].ID
+	}
+	return s.commentRepo.PublicCommentsCurrent(ctx, postID, ids)
 }

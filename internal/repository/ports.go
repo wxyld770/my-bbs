@@ -70,6 +70,7 @@ type PublicPostValidator interface {
 type PostRepository interface {
 	PostReader
 	PublicPostValidator
+	PublicDetailCurrent(ctx context.Context, id uint, updated time.Time) (bool, error)
 	CreatePost(ctx context.Context, post *model.Post) error
 	FindPublicPosts(ctx context.Context, offset, limit int) ([]model.Post, error)
 	FindPostsByUserID(ctx context.Context, userID uint, offset, limit int) ([]model.Post, error)
@@ -112,6 +113,7 @@ type CommentRepository interface {
 	Create(ctx context.Context, comment *model.Comment) error
 	FindByID(ctx context.Context, id uint) (*model.Comment, error)
 	FindByPostID(ctx context.Context, postID uint, offset, limit int) ([]model.Comment, error)
+	FindReplyTargets(ctx context.Context, postID uint, ids []uint) ([]model.Comment, error)
 	SoftDelete(ctx context.Context, id uint) error
 }
 

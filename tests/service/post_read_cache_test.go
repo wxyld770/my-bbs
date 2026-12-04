@@ -17,6 +17,41 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestPublicDetailDetectsMissedEditsInSameMillisecond(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.NewTestDB(t)
+	tick := time.Now().Truncate(time.Millisecond)
+	db = db.Session(&gorm.Session{NowFunc: func() time.Time { return tick }})
+	users := gormrepo.NewUserRepository(db)
+	posts := gormrepo.NewPostRepository(db)
+	post := model.Post{UserID: 1, Visible: model.VisiblePublic, Content: "first"}
+	if err := posts.CreatePost(ctx, &post); err != nil {
+		t.Fatal(err)
+	}
+	redis := testutil.NewTestRedis(t)
+	read := func(want string) time.Time {
+		t.Helper()
+		// A new service cannot remember any failed invalidation on the writer.
+		svc := service.NewPostServiceWithCountCache(posts, users, gormrepo.NewCommentRepository(db), gormrepo.NewLikeRepository(db), cache.NewPostCountCache(redis))
+		detail, err := svc.GetPostByID(ctx, post.ID, 0)
+		if err != nil || detail.Post.Content != want {
+			t.Fatalf("detail=%+v err=%v, want %q", detail, err, want)
+		}
+		return detail.Post.UpdateTime
+	}
+	version := read("first")
+	for _, content := range []string{"second", "third"} {
+		if err := posts.UpdatePost(ctx, post.ID, nil, &content); err != nil {
+			t.Fatal(err)
+		}
+		next := read(content)
+		if next.Sub(version) != time.Millisecond {
+			t.Fatalf("version advance = %s, want 1ms", next.Sub(version))
+		}
+		version = next
+	}
+}
+
 func TestCachedPostReadsReuseQueriesAndRespectVisibility(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.NewTestDB(t)

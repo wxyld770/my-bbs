@@ -5,8 +5,10 @@ import (
 	"errors"
 
 	"my-bbs/internal/model"
+	"my-bbs/internal/repository"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type CommentRepository struct {
@@ -18,7 +20,49 @@ func NewCommentRepository(db *gorm.DB) *CommentRepository {
 }
 
 func (r *CommentRepository) Create(ctx context.Context, comment *model.Comment) error {
-	return translateError(r.db.WithContext(ctx).Create(comment).Error)
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Shared locks allow simultaneous replies, while a delete or visibility
+		// change must either complete before validation or wait for the insert.
+		lock := clause.Locking{Strength: "SHARE"}
+		var post model.Post
+		err := tx.Clauses(lock).Select("id").Where("id = ? AND visible = ?", comment.PostID, model.VisiblePublic).Take(&post).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return repository.ErrPublicPostNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if comment.ReplyToCommentID != nil {
+			var parent model.Comment
+			err := replyTargets(tx, comment.PostID).Clauses(lock).Where("id = ?", *comment.ReplyToCommentID).Take(&parent).Error
+			if err != nil {
+				return err
+			}
+			var author *model.User
+			if comment.User != nil && parent.UserID == comment.User.ID {
+				author = comment.User
+			} else {
+				author, err = NewUserRepository(tx).FindUserByID(ctx, parent.UserID)
+				if err != nil {
+					return err
+				}
+			}
+			comment.ReplyTo = &model.CommentReference{ID: parent.ID, User: author, Excerpt: parent.Content}
+		}
+		return tx.Create(comment).Error
+	})
+	return translateError(err)
+}
+
+func replyTargets(db *gorm.DB, postID uint) *gorm.DB {
+	return db.Model(&model.Comment{}).Where("post_id = ?", postID).
+		Select("id, user_id, SUBSTR(content, 1, 80) AS content")
+}
+
+func (r *CommentRepository) FindReplyTargets(ctx context.Context, postID uint, ids []uint) ([]model.Comment, error) {
+	var parents []model.Comment
+	err := replyTargets(r.db.WithContext(ctx), postID).Where("id IN ?", ids).Find(&parents).Error
+	return parents, translateError(err)
 }
 
 func (r *CommentRepository) FindByID(ctx context.Context, id uint) (*model.Comment, error) {

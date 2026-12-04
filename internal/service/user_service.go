@@ -125,6 +125,7 @@ func (s *UserService) Register(
 		}
 		return err
 	}
+	s.postReads.InvalidatePostReads(ctx)
 	return nil
 }
 
@@ -317,7 +318,9 @@ func (s *UserService) GetMe(ctx context.Context, userID uint) (*model.User, erro
 
 // GetPublicProfile 获取公开用户资料
 func (s *UserService) GetPublicProfile(ctx context.Context, userID uint) (*model.User, error) {
-	return s.getUserOrNotFound(ctx, userID)
+	return cache.ReadAuthors(ctx, s.postReads, fmt.Sprintf("profile:%d", userID), func(ctx context.Context) (*model.User, error) {
+		return s.getUserOrNotFound(ctx, userID)
+	})
 }
 
 // UpdateProfile 更新当前用户的昵称和介绍
@@ -340,7 +343,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID uint, nickname, 
 		}
 		return err
 	}
-	s.postReads.InvalidatePostReads(ctx)
+	s.postReads.InvalidateAuthorReads(ctx)
 	return nil
 }
 
@@ -383,7 +386,7 @@ func (s *UserService) UpdateAvatar(ctx context.Context, userID uint, rawAvatarUR
 			return err
 		}
 	}
-	s.postReads.InvalidatePostReads(ctx)
+	s.postReads.InvalidateAuthorReads(ctx)
 	return nil
 }
 
@@ -439,7 +442,7 @@ func (s *UserService) SetUserStatus(ctx context.Context, actorID, targetID uint,
 		}
 		return err
 	}
-	s.postReads.InvalidatePostReads(ctx)
+	s.postReads.InvalidateAuthorReads(ctx)
 	return nil
 }
 

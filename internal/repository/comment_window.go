@@ -29,5 +29,6 @@ type CommentWindow struct {
 }
 
 type CommentWindowReader interface {
+	PublicCommentsCurrent(ctx context.Context, postID uint, ids []uint) (bool, error)
 	FindCommentWindow(ctx context.Context, postID uint, q CommentWindowQuery) (CommentWindow, error)
 }

@@ -35,7 +35,7 @@ my-bbs/
 │   ├── config/                 # 配置加载
 │   ├── database/               # DB 初始化与迁移
 │   ├── redisstore/             # Redis 配置、连接池与生命周期
-│   ├── cache/                  # 可回源的 LRU 帖子互动计数缓存
+│   ├── cache/                  # Redis LRU 公开内容、作者资料和互动计数缓存
 │   ├── authsession/            # Token 撤销的 Redis 语义
 │   ├── logger/                 # 异步日志
 │   ├── model/                  # User / Invitation / Message / Post / Comment / PostLike
@@ -84,7 +84,7 @@ my-bbs/
 - ✅ 今日最热榜单（昨日与今日的公开帖子，固定 Top 10）
 
 ### 互动
-- ✅ 评论（发表 / 分页列表 / 作者删除 / 复制链接并定位到上下文）
+- ✅ 评论（发表、逐层回复、引用跳转、作者删除、复制链接定位到上下文）
 - ✅ 点赞 / 取消点赞（幂等目标状态；返回 `liked` + `like_count`）
 - ✅ 用户留言（提交 / 查看自己的历史；管理员查看全部）
 
@@ -236,13 +236,18 @@ Redis 的 `maxmemory` 和淘汰策略作用于整个实例，不能给同一实�
 - **LRU Redis**（默认 `localhost:6380`）：`maxmemory 256mb`、
   `maxmemory-policy allkeys-lru`、`maxmemory-samples 10`，并关闭 RDB、AOF 和持久卷。
   达到上限后 Redis 会优先淘汰最久未使用的 Key。Redis LRU 是采样近似算法，不保证
-  每次都选中全局绝对最旧的 Key。它缓存广场分页、今日热榜、公开帖子详情和互动计数，
-  默认有效期为 30 秒。热榜按站点自然日区分，分页按页码和每页条数区分。
+  每次都选中全局绝对最旧的 Key。下表是各类数据写入后的最长保留时间，命中不会续期。
 
-广场和热榜命中时通过一次批量查询复核帖子可见性，广场还检查是否有置顶到期影响排序。
-公开详情命中时仍校验该帖的可见性，登录读者的 `is_liked` 按当前账号单独读取。
-私密详情由服务端逐次校验作者身份。登录态首页使用的 `GET /api/user/me` 直接复用本次
-鉴权读出的账号，响应带有 `Cache-Control: private, no-store`。
+| 公开读接口或数据 | 默认有效期 | 数据变动后怎样更新 |
+| --- | --- | --- |
+| 帖子详情正文、标题和作者 | 1 小时 | 编辑、删帖、显隐或置顶变更使该帖详情失效。更新作者资料也会刷新含作者的详情。点赞和评论单独计数。 |
+| 广场分页、作者公开帖子、搜索结果 | 30 秒 | 帖子和作者资料变更时失效。搜索按规范化关键词、资源类型和分页区分，缓存帖子摘要。 |
+| 今日热榜 | 30 秒 | 按站点自然日区分，帖子、点赞或评论变化时重新排名。 |
+| 评论分页、指定楼层及其前后窗口 | 30 秒 | 按帖子、页码或游标区分，增删评论仅刷新对应帖的评论窗口。命中时校验帖子及评论是否仍可见，引用的原文按批复核。 |
+| 公开作者主页、评论作者资料 | 30 秒 | 修改资料、头像或禁言状态时失效。 |
+| 帖子点赞数、评论数 | 30 秒 | 各自按帖子存储，互动写入后更新或清除对应计数。 |
+
+同一进程内对同一个公开内容键的并发回源会合并。广场、热榜、搜索和作者帖子列表命中时批量复核帖子的公开状态，广场还检查置顶到期。公开详情命中时按主键复核帖子。登录读者的 `is_liked` 按当前账号读取，私密帖详情逐次校验作者身份。登录态首页的 `GET /api/user/me` 复用本次鉴权读出的账号，响应带有 `Cache-Control: private, no-store`。会话撤销、写权限、私人留言和管理接口保持各自的鉴权路径。
 
 浏览器在当前标签页保留已加载的广场分页、榜单和滚动位置。从详情后退或点击「回到广场」
 可继续原来的阅读。主动重新进入广场时，超过 5 分钟会重新加载；刷新页面也会重新获取数据。
@@ -378,7 +383,7 @@ lruRedis := redisStores.LRU
 ```
 
 向业务层接入 Redis 时按数据性质显式选择实例。Token 撤销使用 `persistRedis`。
-帖子、热榜、点赞、评论和用户资料服务共享由 `lruRedis` 创建的 `PostCountCache`。
+帖子、热榜、搜索、点赞、评论和公开用户资料共享由 `lruRedis` 创建的 `PostCountCache`。
 
 ```go
 type PersistentStateService struct {
@@ -439,7 +444,7 @@ Persist Redis 不可用时认证请求返回 503；旧版本签发的无 JTI Tok
 | POST | `/api/user/posts` | 是 | 我的帖子（支持 `pageNo`/`pageSize`） |
 | GET | `/api/posts/:id/comments` | 否 | 评论列表（公开帖，分页） |
 | GET | `/api/posts/:id/comments/context` | 否 | 定位到一条公开评论，或从当前窗口向前、向后续读 |
-| POST | `/api/posts/:id/comments/create` | 是 | 发表评论，返回已保存的评论 |
+| POST | `/api/posts/:id/comments/create` | 是 | 发表评论或回复同帖的某层评论，返回已保存的评论 |
 | POST | `/api/comments/del/:id` | 是 | 删除评论（评论作者） |
 | PUT | `/api/posts/:id/like` | 是 | 确保当前用户已点赞（幂等） |
 | DELETE | `/api/posts/:id/like` | 是 | 确保当前用户未点赞（幂等） |
@@ -554,7 +559,13 @@ GET /api/search?q=Go&scope=all&pageNo=1&pageSize=10
 { "content": "说得对" }
 ```
 
-成功响应的 `message` 为“评论成功”，`data` 与评论列表中的单条记录结构一致，包含评论 ID、帖子 ID、作者 ID、正文、创建和更新时间及作者资料。
+回复同帖的某层评论时，加上目标评论 ID。例如：
+
+```json
+{ "content": "我在手机上也遇到了", "reply_to_comment_id": 456 }
+```
+
+成功响应的 `data` 与评论列表中的单条记录结构一致。顶层评论的 `reply_to` 为 `null`。回复的 `reply_to` 包含 `id`、`deleted`、`user` 和最多 80 个字符的 `excerpt`。删除原评论后，已有回复保留，引用变成 `{"id":456,"deleted":true,"user":null,"excerpt":""}`。回复目标必须属于同一公开帖且仍可见。列表和定位接口都能返回父评论摘要，无需拉取整串讨论。
 
 评论分享链接使用 `/post/123#comment-456`。详情页调用
 `GET /api/posts/123/comments/context?commentId=456`，一次读取目标和前后各最多 10 条评论。
@@ -571,8 +582,8 @@ GET /api/search?q=Go&scope=all&pageNo=1&pageSize=10
 
 ## 后续计划
 
-- ☑ 帖子点赞数与评论数的 LRU 缓存
-- □ 按实际慢查询评估更多可安全回源的缓存
+- ☑ 公开浏览 LRU 缓存，覆盖详情、广场、热榜、评论、搜索、作者和互动计数
+- □ 用线上慢查询和接口耗时复核缓存收益
 - □ 提高边界场景测试覆盖率
 - □ OpenAPI / Swagger
 

@@ -68,7 +68,7 @@ func setupSearchTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 	gin.SetMode(gin.TestMode)
 	db := testutil.NewTestDB(t)
 	r := router.SetupRouter(router.RouterDeps{
-		Modules: []router.RouteRegister{searchmodule.Initialize(db, time.Second)},
+		Modules: []router.RouteRegister{searchmodule.Initialize(db, time.Second, nil)},
 	})
 	return r, db
 }

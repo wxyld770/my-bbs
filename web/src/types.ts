@@ -85,6 +85,14 @@ export interface Comment {
   user_id: number
   content: string
   user: User | null
+  reply_to?: CommentReference | null
+}
+
+export interface CommentReference {
+  id: number
+  deleted: boolean
+  user: User | null
+  excerpt: string
 }
 
 export interface CommentContext {
@@ -263,6 +271,7 @@ export interface SetPostVisibilityRequest {
 
 export interface CreateCommentRequest {
   content: string
+  reply_to_comment_id?: number
 }
 
 export interface CreateMessageRequest {

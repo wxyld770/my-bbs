@@ -3,6 +3,7 @@ package search
 import (
 	"time"
 
+	"my-bbs/internal/cache"
 	"my-bbs/internal/handler"
 	"my-bbs/internal/repository/gormrepo"
 	"my-bbs/internal/service"
@@ -16,12 +17,12 @@ type Module struct {
 	Handler *handler.SearchHandler
 }
 
-func Initialize(db *gorm.DB, timeout time.Duration) *Module {
+func Initialize(db *gorm.DB, timeout time.Duration, readCache *cache.PostCountCache) *Module {
 	searchRepo := gormrepo.NewSearchReader(db)
 	userRepo := gormrepo.NewUserRepository(db)
 	commentRepo := gormrepo.NewCommentRepository(db)
 	likeRepo := gormrepo.NewLikeRepository(db)
-	svc := service.NewSearchService(searchRepo, userRepo, commentRepo, likeRepo)
+	svc := service.NewSearchServiceWithCache(searchRepo, userRepo, commentRepo, likeRepo, readCache, gormrepo.NewPostRepository(db))
 	hdl := handler.NewSearchHandler(svc, timeout)
 	return &Module{Handler: hdl}
 }

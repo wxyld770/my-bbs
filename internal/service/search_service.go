@@ -2,10 +2,14 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
+	"my-bbs/internal/cache"
 	"my-bbs/internal/model"
 	"my-bbs/internal/repository"
 	"my-bbs/pkg/bizerr"
@@ -66,6 +70,20 @@ type SearchService struct {
 	userRepo    repository.UserReader
 	commentRepo repository.CommentCounter
 	likeRepo    repository.LikeReader
+	readCache   *cache.PostCountCache
+	visibility  repository.PublicPostValidator
+}
+
+func NewSearchServiceWithCache(
+	searchRepo repository.SearchReader, userRepo repository.UserReader,
+	commentRepo repository.CommentCounter, likeRepo repository.LikeReader,
+	readCache *cache.PostCountCache, visibility repository.PublicPostValidator,
+) *SearchService {
+	s := NewSearchService(searchRepo, userRepo, commentRepo, likeRepo)
+	if visibility != nil {
+		s.readCache, s.visibility = readCache, visibility
+	}
+	return s
 }
 
 func NewSearchService(
@@ -89,13 +107,50 @@ func (s *SearchService) Search(ctx context.Context, query SearchQuery) (SearchRe
 	if err != nil {
 		return SearchResult{}, err
 	}
+	key := fmt.Sprintf("search:%s:%d:%d:%x", normalized.Scope, normalized.PageNo, normalized.PageSize, sha256.Sum256([]byte(normalized.Keyword)))
+	result, err := cache.ReadPosts(ctx, s.readCache, key, func(ctx context.Context) (SearchResult, error) {
+		return s.findResults(ctx, normalized)
+	}, func(ctx context.Context, result SearchResult) (bool, error) {
+		if len(result.Posts.List) == 0 {
+			return true, nil
+		}
+		return s.visibility.PublicPostsCurrent(ctx, searchPostIDs(result.Posts.List), time.Time{})
+	})
+	if err != nil || len(result.Posts.List) == 0 {
+		return result, err
+	}
+	ids := searchPostIDs(result.Posts.List)
+	likes, err := s.readCache.LoadLikeCounts(ctx, ids, s.likeRepo.CountByPostIDs)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	comments, err := s.readCache.LoadCommentCounts(ctx, ids, s.commentRepo.CountByPostIDs)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	for i := range result.Posts.List {
+		result.Posts.List[i].LikeCount = likes[ids[i]]
+		result.Posts.List[i].CommentCount = comments[ids[i]]
+	}
+	return result, nil
+}
 
+func searchPostIDs(posts []SearchPost) []uint {
+	ids := make([]uint, len(posts))
+	for i := range posts {
+		ids[i] = posts[i].Post.ID
+	}
+	return ids
+}
+
+func (s *SearchService) findResults(ctx context.Context, normalized SearchQuery) (SearchResult, error) {
 	result := newEmptySearchResult(normalized)
 	offset := (normalized.PageNo - 1) * normalized.PageSize
 	limit := normalized.PageSize + 1
 
 	var users []model.User
 	var posts []model.Post
+	var err error
 	switch normalized.Scope {
 	case SearchScopeUsers:
 		users, err = s.searchRepo.SearchUsers(ctx, normalized.Keyword, offset, limit)
@@ -244,29 +299,19 @@ func (s *SearchService) searchAll(ctx context.Context, keyword string, offset, l
 	return users, posts, firstErr
 }
 
-// summarizeSearchPosts 固定使用三次批量查询填充作者、点赞数和评论数，
-// 查询次数不会随结果条数增长。
+// The cached search projection contains the public excerpt and author.
+// Interaction counts are attached separately after lookup.
 func (s *SearchService) summarizeSearchPosts(ctx context.Context, posts []model.Post, keyword string) ([]SearchPost, error) {
 	if len(posts) == 0 {
 		return []SearchPost{}, nil
 	}
 
 	userIDs := make([]uint, len(posts))
-	postIDs := make([]uint, len(posts))
 	for i := range posts {
 		userIDs[i] = posts[i].UserID
-		postIDs[i] = posts[i].ID
 	}
 
 	users, err := s.userRepo.FindUsersByIDs(ctx, set.FromSlice(userIDs).ToSlice())
-	if err != nil {
-		return nil, err
-	}
-	likeCounts, err := s.likeRepo.CountByPostIDs(ctx, postIDs)
-	if err != nil {
-		return nil, err
-	}
-	commentCounts, err := s.commentRepo.CountByPostIDs(ctx, postIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -279,11 +324,11 @@ func (s *SearchService) summarizeSearchPosts(ctx context.Context, posts []model.
 	results := make([]SearchPost, len(posts))
 	for i := range posts {
 		posts[i].User = usersByID[posts[i].UserID]
+		excerpt := searchExcerpt(posts[i].Content, keyword)
+		posts[i].Content = ""
 		results[i] = SearchPost{
 			Post:         posts[i],
-			Excerpt:      searchExcerpt(posts[i].Content, keyword),
-			LikeCount:    likeCounts[posts[i].ID],
-			CommentCount: commentCounts[posts[i].ID],
+			Excerpt:      excerpt,
 		}
 	}
 	return results, nil

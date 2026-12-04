@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../src/context/AuthContext'
 import { UIProvider } from '../src/context/UIContext'
@@ -20,9 +20,19 @@ function comment(id: number): Comment {
   }
 }
 
+function reply(id: number, parent: Comment): Comment {
+  return { ...comment(id), reply_to: { id: parent.id, user: parent.user, excerpt: parent.content, deleted: false } }
+}
+
 const firstPage = Array.from({ length: 20 }, (_, index) => ({
   ...comment(index + 1), create_time: '2026-09-14T11:00:00Z',
 }))
+
+function HistoryControls() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return <><output>{location.pathname}{location.hash}</output><button onClick={() => navigate(-1)}>Browser back</button></>
+}
 
 function renderPost(commentCount: number, hash = '') {
   localStorage.setItem(TOKEN_STORAGE_KEY, 'token')
@@ -36,11 +46,12 @@ function renderPost(commentCount: number, hash = '') {
     like_count: 0, comment_count: commentCount, is_liked: false,
   })
   render(
-    <MemoryRouter initialEntries={[`/post/17${hash}`]}>
+    <MemoryRouter initialEntries={['/', `/post/17${hash}`]}>
       <AuthProvider>
         <UIProvider>
           <Link to="/post/17#comment-51">Another comment</Link>
-          <Routes><Route path="/post/:id" element={<PostPage />} /></Routes>
+          <HistoryControls />
+          <Routes><Route path="/post/:id" element={<PostPage />} /><Route path="/" element={<h1>Square</h1>} /></Routes>
         </UIProvider>
       </AuthProvider>
     </MemoryRouter>,
@@ -57,6 +68,57 @@ describe('post comments', () => {
   const scroll = vi.fn()
   beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll }) })
   afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') })
+
+  it('groups nested replies, submits the selected parent ID, and cancels back to an ordinary comment', async () => {
+    const root = comment(1)
+    const child = reply(4, root)
+    const grandchild = reply(5, child)
+    vi.spyOn(api, 'listComments').mockResolvedValue({ list: [root, comment(2), child], pageNo: 1, pageSize: 20, hasMore: false })
+    vi.spyOn(api, 'getCommentContext').mockResolvedValueOnce({ list: [root, comment(2), child, grandchild], before: null, after: null })
+    const create = vi.spyOn(api, 'createComment').mockResolvedValueOnce(grandchild).mockResolvedValueOnce(comment(6))
+    renderPost(3)
+    const childRow = (await screen.findByText(child.content, { selector: 'p' })).closest('article')!
+    fireEvent.click(within(childRow).getByRole('button', { name: '回复' }))
+    const input = screen.getByRole('textbox', { name: '评论内容' })
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: 'nested' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送回复' }))
+    const grandchildRow = (await screen.findByText(grandchild.content, { selector: 'p' })).closest('article')!
+    expect(screen.getByText('/post/17#comment-5')).toBeTruthy()
+    expect(document.activeElement).toBe(grandchildRow)
+    expect(create).toHaveBeenCalledWith('token', 17, { content: 'nested', reply_to_comment_id: 4 })
+    expect(within(grandchildRow).getByRole('link', { name: '查看原评论：Writer' }).getAttribute('href')).toBe('/post/17#comment-4')
+    expect(screen.getAllByText(/^Comment \d+$/, { selector: 'p' }).map(el => el.textContent)).toEqual(['Comment 1', 'Comment 4', 'Comment 5', 'Comment 2'])
+    fireEvent.click(within(grandchildRow).getByRole('button', { name: '回复' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '评论内容' }), { target: { value: 'ordinary' } })
+    fireEvent.click(screen.getByRole('button', { name: '取消回复' }))
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    await screen.findByText('Comment 6', { selector: 'p' })
+    expect(create).toHaveBeenLastCalledWith('token', 17, { content: 'ordinary' })
+    fireEvent.click(screen.getByRole('button', { name: 'Browser back' }))
+    expect(screen.getByRole('heading', { name: 'Square' })).toBeTruthy()
+  })
+
+  it('removes a deleted parent and its quote from existing and late-arriving replies while preserving descendants', async () => {
+    const parent = comment(1)
+    const child = reply(2, parent)
+    let finish!: (page: PageData<Comment>) => void
+    vi.spyOn(api, 'listComments')
+      .mockResolvedValueOnce({ list: [parent, child], pageNo: 1, pageSize: 20, hasMore: true })
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    vi.spyOn(api, 'deleteComment').mockResolvedValue({ message: 'OK', requestId: 'del' })
+    renderPost(4)
+    const row = (await screen.findByText(parent.content, { selector: 'p' })).closest('article')!
+    fireEvent.click(screen.getByRole('button', { name: '展开更多评论' }))
+    fireEvent.click(within(row).getByRole('button', { name: '删除评论' }))
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }))
+    await screen.findByText('原评论已删除')
+    await act(async () => finish({ list: [parent, reply(3, parent), reply(4, child)], pageNo: 2, pageSize: 20, hasMore: false }))
+    expect(screen.queryByText('Comment 1')).toBeNull()
+    expect(screen.getAllByText('原评论已删除')).toHaveLength(2)
+    expect(screen.getByText(child.content, { selector: 'p' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: '查看原评论：Writer' }).getAttribute('href')).toBe('/post/17#comment-2')
+  })
 
   it('opens the target directly, extends either boundary, and focuses once per target', async () => {
     const list = vi.spyOn(api, 'listComments')

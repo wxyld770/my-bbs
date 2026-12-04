@@ -40,7 +40,7 @@ func (h *CommentHandler) CreateComment(c *gin.Context) {
 		return
 	}
 
-	comment, err := h.commentService.CreateComment(c.Request.Context(), uint(postID), userID, req.Content)
+	comment, err := h.commentService.CreateCommentWithReply(c.Request.Context(), uint(postID), userID, req.Content, req.ReplyToCommentID)
 	if err != nil {
 		response.ReportError(c, err)
 		return

@@ -14,6 +14,18 @@ import (
 
 const commentWindowRadius = 10
 
+// Confirm both the post and the cached rows in one database snapshot.
+func (r *CommentRepository) PublicCommentsCurrent(ctx context.Context, postID uint, ids []uint) (bool, error) {
+	query := r.db.WithContext(ctx).Model(&model.Post{}).Where("id = ? AND visible = ?", postID, model.VisiblePublic)
+	if len(ids) != 0 {
+		rows := r.db.Model(&model.Comment{}).Select("COUNT(*)").Where("post_id = ? AND id IN ?", postID, ids)
+		query = query.Where("(?) = ?", rows, len(ids))
+	}
+	var total int64
+	err := query.Count(&total).Error
+	return total == 1, translateError(err)
+}
+
 // Read the parent, target and neighbours from the same database snapshot.
 func (r *CommentRepository) FindCommentWindow(ctx context.Context, postID uint, q repository.CommentWindowQuery) (repository.CommentWindow, error) {
 	var window repository.CommentWindow

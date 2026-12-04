@@ -9,13 +9,21 @@ import (
 )
 
 type CommentResponse struct {
-	ID         uint          `json:"id"`
-	CreateTime time.Time     `json:"create_time"`
-	UpdateTime time.Time     `json:"update_time"`
-	PostID     uint          `json:"post_id"`
-	UserID     uint          `json:"user_id"`
-	Content    string        `json:"content"`
-	User       *UserResponse `json:"user"`
+	ID         uint                      `json:"id"`
+	CreateTime time.Time                 `json:"create_time"`
+	UpdateTime time.Time                 `json:"update_time"`
+	PostID     uint                      `json:"post_id"`
+	UserID     uint                      `json:"user_id"`
+	Content    string                    `json:"content"`
+	User       *UserResponse             `json:"user"`
+	ReplyTo    *CommentReferenceResponse `json:"reply_to"`
+}
+
+type CommentReferenceResponse struct {
+	ID      uint          `json:"id"`
+	Deleted bool          `json:"deleted"`
+	User    *UserResponse `json:"user"`
+	Excerpt string        `json:"excerpt"`
 }
 
 type CommentContextResponse struct {
@@ -37,6 +45,10 @@ func NewCommentPageResponse(result pagination.Result[model.Comment]) PageRespons
 }
 
 func NewCommentResponse(comment model.Comment) CommentResponse {
+	var replyTo *CommentReferenceResponse
+	if ref := comment.ReplyTo; ref != nil {
+		replyTo = &CommentReferenceResponse{ID: ref.ID, Deleted: ref.Deleted, User: newUserResponse(ref.User), Excerpt: ref.Excerpt}
+	}
 	return CommentResponse{
 		ID:         comment.ID,
 		CreateTime: comment.CreateTime,
@@ -45,5 +57,6 @@ func NewCommentResponse(comment model.Comment) CommentResponse {
 		UserID:     comment.UserID,
 		Content:    comment.Content,
 		User:       newUserResponse(comment.User),
+		ReplyTo:    replyTo,
 	}
 }

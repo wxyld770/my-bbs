@@ -28,6 +28,15 @@ func (r *PostRepository) PublicPostsCurrent(ctx context.Context, ids []uint, ord
 	return publicPostsCurrent(ctx, r.db, ids, orderedAt)
 }
 
+func (r *PostRepository) PublicDetailCurrent(ctx context.Context, id uint, updated time.Time) (bool, error) {
+	var row model.Post
+	err := r.db.WithContext(ctx).Select("update_time").Where("id = ? AND visible = ?", id, model.VisiblePublic).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	return err == nil && row.UpdateTime.Equal(updated), translateError(err)
+}
+
 func publicPostsCurrent(ctx context.Context, db *gorm.DB, ids []uint, orderedAt time.Time) (bool, error) {
 	if len(ids) == 0 {
 		return true, nil
@@ -102,7 +111,7 @@ func (r *PostRepository) FindPublicPostsByUserID(ctx context.Context, userID uin
 }
 
 func (r *PostRepository) UpdatePost(ctx context.Context, id uint, title, content *string) error {
-	updates := map[string]any{}
+	updates := map[string]any{"update_time": r.nextPostUpdateTime()}
 	if title != nil {
 		updates["title"] = *title
 	}
@@ -115,8 +124,18 @@ func (r *PostRepository) UpdatePost(ctx context.Context, id uint, title, content
 	return r.resolvePostUpdateResult(ctx, id, result)
 }
 
+// Every mutation advances the detail version atomically, including two writes
+// in one DATETIME(3) tick and writes from an instance whose clock runs behind.
+func (r *PostRepository) nextPostUpdateTime() clause.Expr {
+	now := r.db.NowFunc().Truncate(time.Millisecond)
+	if r.db.Dialector.Name() == "sqlite" {
+		return gorm.Expr("strftime('%Y-%m-%d %H:%M:%f+00:00', MAX(julianday(?), COALESCE(julianday(update_time, '+0.001 seconds'), julianday(?))))", now, now)
+	}
+	return gorm.Expr("CASE WHEN update_time IS NULL OR update_time < ? THEN ? ELSE TIMESTAMPADD(MICROSECOND, 1000, update_time) END", now, now)
+}
+
 func (r *PostRepository) UpdatePostVisible(ctx context.Context, id uint, visible uint8) error {
-	updates := map[string]any{"visible": visible}
+	updates := map[string]any{"visible": visible, "update_time": r.nextPostUpdateTime()}
 	if visible == model.VisiblePrivate {
 		updates["pinned_until"] = nil
 	}
@@ -128,7 +147,7 @@ func (r *PostRepository) UpdatePostVisible(ctx context.Context, id uint, visible
 func (r *PostRepository) SetPostPinnedUntil(ctx context.Context, id uint, pinnedUntil *time.Time) error {
 	if pinnedUntil == nil {
 		result := r.db.WithContext(ctx).Model(&model.Post{}).Where("id = ?", id).
-			Update("pinned_until", nil)
+			Updates(map[string]any{"pinned_until": nil, "update_time": r.nextPostUpdateTime()})
 		return r.resolvePostUpdateResult(ctx, id, result)
 	}
 	normalizedPinnedUntil := pinnedUntil.Truncate(time.Millisecond)
@@ -140,7 +159,7 @@ func (r *PostRepository) SetPostPinnedUntil(ctx context.Context, id uint, pinned
 	for attempt := 0; attempt < 2; attempt++ {
 		result := r.db.WithContext(ctx).Model(&model.Post{}).
 			Where("id = ? AND visible = ?", id, model.VisiblePublic).
-			Update("pinned_until", pinnedUntil)
+			Updates(map[string]any{"pinned_until": pinnedUntil, "update_time": r.nextPostUpdateTime()})
 		if result.Error != nil {
 			return translateError(result.Error)
 		}
