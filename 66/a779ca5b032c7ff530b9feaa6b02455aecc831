@@ -1,0 +1,25 @@
+web/tests/post-comments.test.tsx
+  s_29fb7e93143e72::t_1135d5392736dc 72,78,82,85,96-130,141-143,148-150
+开发流程.md
+  s_29fb7e93143e72::t_cca18854cd8843 116
+web/src/styles.css
+  s_29fb7e93143e72::t_b1d4cbd8db8302 1271-1305,2703-2705
+web/src/pages/PostPage.tsx
+  s_29fb7e93143e72::t_d0cb400421eec1 15,157-159,162-163,165-172,180-181,192-195,199,216-220,234-237,433,435,441,449,451,453,458-461,466-470,478,663,665-667,725-752
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "66a779ca5b032c7ff530b9feaa6b02455aecc831",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
