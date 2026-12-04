@@ -1,0 +1,57 @@
+web/tests/recent-posts.test.ts
+  s_29fb7e93143e72::t_06af8b3412c3f6 1-50,63-69,71-125,140-166
+  s_29fb7e93143e72::t_72c3c23db428eb 51-62,70
+  s_29fb7e93143e72::t_53e9e904fa52b6 126-139
+web/src/lib/recentPosts.ts
+  s_29fb7e93143e72::t_53e9e904fa52b6 62
+  s_29fb7e93143e72::t_bf14f05af462eb 1-4,6-35,37,39-40,42-45,52-61,63-67
+  s_29fb7e93143e72::t_bb183b31118148 5,36,38,41,46-51
+web/src/lib/api.ts
+  s_29fb7e93143e72::t_1d55d0a4c64dfe 477-485,487-490,492-495
+  s_29fb7e93143e72::t_57e891db778a73 1,180-188,234,264-292
+  s_29fb7e93143e72::t_25883f781f6501 511,515,519,522,526,530,534,537,545,549,570,574,581,585,588,592,595
+  s_29fb7e93143e72::t_7bdf35986feddf 486,491
+  s_29fb7e93143e72::t_3ee440e95852b4 577-578
+web/tests/post-comments.test.tsx
+  s_29fb7e93143e72::t_c443459a9d246d 341
+  s_29fb7e93143e72::t_269fa6c4e9a2d8 86-116
+internal/handler/post_handler.go
+  s_29fb7e93143e72::t_ac38c0c8f8146b 48-50,68
+开发流程.md
+  s_29fb7e93143e72::t_841f60a255d3cd 61,65
+  s_29fb7e93143e72::t_7b7a29ba8d9066 17,118
+pkg/response/response.go
+  s_29fb7e93143e72::t_08ea5ae62b44e0 18-19,29,48
+  s_29fb7e93143e72::t_53acfe79da3502 4-6,8,46-47,49-74
+web/src/pages/PostPage.tsx
+  s_29fb7e93143e72::t_c2b54559b65594 797-805,813,819-820,855-856
+  s_29fb7e93143e72::t_87895c0ef6fd50 191,343
+  s_29fb7e93143e72::t_aa4c2abf4a486f 235,377,485,491,608
+  s_29fb7e93143e72::t_780e404f6b517b 15,181,184
+  s_29fb7e93143e72::t_14be530ad8a43d 19,174,177,179-180,182-183,187,228,247,263,272-275,490
+  s_29fb7e93143e72::t_e8713814782f11 2,163-170,175-176,178,185-186,188-190,192-215,227,229-234,236-243,248,259-262,276,281,299-302,309
+  s_29fb7e93143e72::t_fdd071061e385f 342,344-350,354-356,360,366-369,371-374,379,382,386,398,400,412,450,483,552-554,558,564,566,577,586,588
+tests/api/post_detail_revalidation_test.go
+  s_29fb7e93143e72::t_accbb2c9622eee 1-89
+web/src/context/AuthContext.tsx
+  s_29fb7e93143e72::t_b82091c870201c 11,25,53,57-70
+  s_29fb7e93143e72::t_3ee440e95852b4 12,76,149
+web/tests/auth-context.test.tsx
+  s_29fb7e93143e72::t_132e9dfe364662 119-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "51c7933d2d1bc7e0261e1c38ccee571c771d749f",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
