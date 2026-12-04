@@ -84,7 +84,7 @@ my-bbs/
 - ✅ 今日最热榜单（昨日与今日的公开帖子，固定 Top 10）
 
 ### 互动
-- ✅ 评论（发表 / 分页列表 / 作者删除）
+- ✅ 评论（发表 / 分页列表 / 作者删除 / 复制链接并定位到上下文）
 - ✅ 点赞 / 取消点赞（幂等目标状态；返回 `liked` + `like_count`）
 - ✅ 用户留言（提交 / 查看自己的历史；管理员查看全部）
 
@@ -438,6 +438,7 @@ Persist Redis 不可用时认证请求返回 503；旧版本签发的无 JTI Tok
 | GET | `/api/admin/messages` | 管理员 | 分页查看全部用户留言 |
 | POST | `/api/user/posts` | 是 | 我的帖子（支持 `pageNo`/`pageSize`） |
 | GET | `/api/posts/:id/comments` | 否 | 评论列表（公开帖，分页） |
+| GET | `/api/posts/:id/comments/context` | 否 | 定位到一条公开评论，或从当前窗口向前、向后续读 |
 | POST | `/api/posts/:id/comments/create` | 是 | 发表评论，返回已保存的评论 |
 | POST | `/api/comments/del/:id` | 是 | 删除评论（评论作者） |
 | PUT | `/api/posts/:id/like` | 是 | 确保当前用户已点赞（幂等） |
@@ -554,6 +555,13 @@ GET /api/search?q=Go&scope=all&pageNo=1&pageSize=10
 ```
 
 成功响应的 `message` 为“评论成功”，`data` 与评论列表中的单条记录结构一致，包含评论 ID、帖子 ID、作者 ID、正文、创建和更新时间及作者资料。
+
+评论分享链接使用 `/post/123#comment-456`。详情页调用
+`GET /api/posts/123/comments/context?commentId=456`，一次读取目标和前后各最多 10 条评论。
+`data.list` 按创建时间和 ID 升序，`data.before` 和 `data.after` 是可选的续读游标。
+将对应游标作为 `before` 或 `after` 传给同一接口，可沿该方向再读取最多 20 条。
+每次仅传 `commentId`、`before`、`after` 中的一个。合并续读结果时仅更新本次方向的游标；
+该游标为 `null` 表示已到尽头。目标评论删除或不属于指定公开帖时，普通帖子链接仍可打开。
 
 点赞与取消点赞响应 `data`：
 

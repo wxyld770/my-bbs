@@ -4,6 +4,7 @@ import type {
   ApiResponse,
   ChangePasswordRequest,
   Comment,
+  CommentContext,
   CreateCommentRequest,
   CreateMessageRequest,
   CreatePostRequest,
@@ -520,6 +521,10 @@ export const api = {
     return requestData(`/posts/${encodeId(postId)}/comments`, {
       query: pageQuery(query),
     })
+  },
+
+  getCommentContext(postId: number, query: { commentId: number } | { before: string } | { after: string }): Promise<CommentContext> {
+    return requestData(`/posts/${encodeId(postId)}/comments/context`, { query })
   },
 
   createComment(

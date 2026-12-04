@@ -87,6 +87,12 @@ export interface Comment {
   user: User | null
 }
 
+export interface CommentContext {
+  list: Comment[]
+  before: string | null
+  after: string | null
+}
+
 export interface PageData<T> {
   list: T[]
   pageNo: number

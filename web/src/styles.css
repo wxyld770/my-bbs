@@ -1235,15 +1235,29 @@ button.stat-pill {
 .comment {
   padding: 1.05rem 1.15rem;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.9rem;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(255, 253, 247, 0.72);
 }
 
+.comment--target {
+  animation: comment-highlight 2.4s ease-out;
+}
+
+@keyframes comment-highlight {
+  0%, 45% { background-color: #edf6c5; border-color: #748a33; }
+}
+
+.comment:focus-visible {
+  outline: 2px solid var(--ink-soft);
+  outline-offset: 2px;
+}
+
 .comment__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
   color: var(--muted);
@@ -1251,13 +1265,30 @@ button.stat-pill {
 }
 
 .comment__top strong {
+  overflow-wrap: anywhere;
   color: var(--ink);
   font-size: 0.82rem;
 }
 
-.comment__delete {
+.comment__copy {
   margin-left: auto;
 }
+
+.comment__copy, .comment__delete {
+  display: inline-grid;
+  width: 36px;
+  min-height: 36px;
+  place-items: center;
+}
+
+.comment__manual-copy {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.comment__manual-copy input { min-width: 0; }
 
 .comment p {
   margin: 0.45rem 0 0;
