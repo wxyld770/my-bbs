@@ -1,0 +1,107 @@
+internal/service/user_service.go
+  s_29fb7e93143e72::t_a800e7ce9b8b8f 128,322-323,346,389,445
+  s_29fb7e93143e72::t_5bec123f0d9477 321
+tests/api/search_test.go
+  s_29fb7e93143e72::t_72f800de46bfea 71
+internal/service/post_service.go
+  s_29fb7e93143e72::t_1ac57e3981a730 110-111,143,293,311-312,341,357,371-375,378,380
+  s_29fb7e93143e72::t_9459baf54499f7 160
+  s_29fb7e93143e72::t_2b402c6e40c3de 198-218,222
+internal/handler/httpresponse/comment.go
+  s_29fb7e93143e72::t_8cb6f241285df9 12-19,60
+  s_29fb7e93143e72::t_dbc944b6a9fd98 22-26,48-51
+tests/api/comment_replies_test.go
+  s_29fb7e93143e72::t_8cb6f241285df9 63-67
+  s_29fb7e93143e72::t_5279f2290e833c 1-62,68-117
+internal/handler/comment_handler.go
+  s_29fb7e93143e72::t_dbc944b6a9fd98 43
+internal/modules/search/module.go
+  s_29fb7e93143e72::t_72f800de46bfea 6,20,25
+internal/repository/gormrepo/post_repo.go
+  s_29fb7e93143e72::t_9459baf54499f7 31-39,114,127-136,138,150,162
+internal/repository/gormrepo/comment_repo.go
+  s_29fb7e93143e72::t_dbc944b6a9fd98 8,11,23-65
+internal/handler/httprequest/comment.go
+  s_29fb7e93143e72::t_8cb6f241285df9 4-5
+web/src/pages/PostPage.tsx
+  s_29fb7e93143e72::t_b1f53e1a33eba3 1-2,12,15,160,162,185-186,189,209,222-229,254,261,268,286,427,437,445-446,452-456,472,495,529
+  s_29fb7e93143e72::t_9b03e8d4a96cab 439-441
+  s_29fb7e93143e72::t_c6ae89989cd476 161,166-174,187-188,192
+  s_29fb7e93143e72::t_4cce6538ccd773 649-659,661-663,680,688,690-691,711-718,720-728
+  s_29fb7e93143e72::t_8abbfa7d3440e1 434,447-449
+internal/service/comment_service.go
+  s_29fb7e93143e72::t_5bec123f0d9477 7,33,162-166
+  s_29fb7e93143e72::t_09bb202a03a138 6,89-100,133
+  s_29fb7e93143e72::t_dbc944b6a9fd98 46-49,67,70-75,81,144,147-160,176-179
+  s_29fb7e93143e72::t_39eb2c57d3ca1f 63-66
+internal/model/comment.go
+  s_29fb7e93143e72::t_8cb6f241285df9 6-11
+  s_29fb7e93143e72::t_dbc944b6a9fd98 3,12-18
+tests/cache/post_reads_test.go
+  s_29fb7e93143e72::t_58cf45e4211f09 16-45
+internal/repository/ports.go
+  s_29fb7e93143e72::t_dbc944b6a9fd98 116
+  s_29fb7e93143e72::t_9459baf54499f7 73
+internal/service/search_service.go
+  s_29fb7e93143e72::t_f57e7094f1fdbf 5-6,9,12,73-86,110-144,146,153,302-303,327-328,331
+开发流程.md
+  s_29fb7e93143e72::t_8d309aa8d7aedd 54-64,80,110,116
+  s_29fb7e93143e72::t_5b9bb7b2ed89b0 65-75
+  s_29fb7e93143e72::t_7040e053ab61d4 5,16-17
+.github/workflows/ci.yml
+  s_29fb7e93143e72::t_e53bade4a444a2 214-216,218,290,303,530-531,534
+web/src/types.ts
+  s_29fb7e93143e72::t_5aab741dfb42d1 88-95,274
+internal/cache/post_counts.go
+  s_29fb7e93143e72::t_5bec123f0d9477 49,73
+  s_29fb7e93143e72::t_db6c9ff21e136b 47-48,71-72
+internal/cache/post_reads.go
+  s_29fb7e93143e72::t_db6c9ff21e136b 8,10,16,21-31,61-62,64-95,117,124,133-149,156-162,217
+  s_29fb7e93143e72::t_5bec123f0d9477 63,127-132
+internal/repository/comment_window.go
+  s_29fb7e93143e72::t_09bb202a03a138 32
+tests/service/repository_not_found_test.go
+  s_29fb7e93143e72::t_dbc944b6a9fd98 172-174
+  s_29fb7e93143e72::t_9459baf54499f7 124-127
+readme.md
+  s_29fb7e93143e72::t_57a0ca2522c43e 38,87,239,241-250,386,447,562-568,585-586
+cmd/main.go
+  s_29fb7e93143e72::t_72f800de46bfea 117
+tests/service/comment_read_cache_test.go
+  s_29fb7e93143e72::t_58cf45e4211f09 1-64,70-71,74-76,78-79,110-117
+  s_29fb7e93143e72::t_5bec123f0d9477 65-67,72-73,77,85-86,92,100
+  s_29fb7e93143e72::t_ecd2e9f54ad0f3 68-69,80-84,87-91,93-99,101-109
+web/tests/post-comments.test.tsx
+  s_29fb7e93143e72::t_8abbfa7d3440e1 2,31-36,49,53-54,77,87-88,93,98-99
+  s_29fb7e93143e72::t_96bbecf544c36a 23-26,72-76,78-86,89-92,94-97,100-121
+internal/repository/gormrepo/comment_window.go
+  s_29fb7e93143e72::t_09bb202a03a138 17-28
+scripts/full_ddl.sql
+  s_29fb7e93143e72::t_e53bade4a444a2 105-106
+web/src/styles.css
+  s_29fb7e93143e72::t_92b6ca682c68b6 1211,1219-1239,1271-1292
+web/src/lib/commentThreads.ts
+  s_29fb7e93143e72::t_5aab741dfb42d1 1-34
+internal/service/comment_context.go
+  s_29fb7e93143e72::t_09bb202a03a138 8,11,57-61,82-98
+tests/service/public_browse_cache_test.go
+  s_29fb7e93143e72::t_c43a9eec7a8223 1-141
+tests/service/post_read_cache_test.go
+  s_29fb7e93143e72::t_ede9c3f2b87661 20-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "4f23f5b2a56c8b440a684f025d12bccb56878c4d",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
