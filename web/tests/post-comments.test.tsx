@@ -64,10 +64,55 @@ async function sendComment(content: string) {
   fireEvent.click(screen.getByRole('button', { name: '发送' }))
 }
 
+function commentRow(id: number) {
+  return screen.getByText(`Comment ${id}`, { selector: 'p' }).closest('article')!
+}
+
+function visibleCommentIds() {
+  return screen.getAllByText(/^Comment \d+$/, { selector: 'p' }).map(body => body.closest('article')!.id)
+}
+
+function toggleReplies(id: number, expand: boolean) {
+  const button = within(commentRow(id)).getByRole('button', { name: expand ? /展开.*回复/ : /收起.*回复/ })
+  expect(button.getAttribute('aria-expanded')).toBe(String(!expand))
+  fireEvent.click(button)
+}
+
 describe('post comments', () => {
   const scroll = vi.fn()
   beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll }) })
   afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') })
+
+  it('expands each thread independently, flattens descendants, and keeps an inline draft after collapsing', async () => {
+    const first = comment(1)
+    const second = comment(2)
+    const child = { ...reply(3, first), user: { ...user, id: 2, nickname: 'Reader' }, user_id: 2 }
+    const deeper = reply(4, child)
+    const other = reply(5, second)
+    const list = vi.spyOn(api, 'listComments').mockResolvedValue({
+      list: [first, second, child, deeper, other], pageNo: 1, pageSize: 20, hasMore: false,
+    })
+    renderPost(5)
+    await screen.findByText(first.content, { selector: 'p' })
+    expect(visibleCommentIds()).toEqual(['comment-1', 'comment-2'])
+    toggleReplies(1, true)
+    expect(visibleCommentIds()).toEqual(['comment-1', 'comment-3', 'comment-4', 'comment-2'])
+    expect(commentRow(3).parentElement).toBe(commentRow(4).parentElement)
+    expect(within(commentRow(4)).getByRole('link', { name: '查看原评论：Reader' }).getAttribute('href')).toBe('/post/17#comment-3')
+    fireEvent.click(within(commentRow(3)).getByRole('button', { name: '回复' }))
+    fireEvent.change(within(commentRow(3)).getByRole('textbox'), { target: { value: 'child draft' } })
+
+    toggleReplies(2, true)
+    toggleReplies(1, false)
+    expect(visibleCommentIds()).toEqual(['comment-1', 'comment-2', 'comment-5'])
+    toggleReplies(1, true)
+    const editor = within(commentRow(3))
+    if (!editor.queryByRole('textbox')) fireEvent.click(editor.getByRole('button', { name: '回复' }))
+    expect((editor.getByRole('textbox') as HTMLTextAreaElement).value).toBe('child draft')
+    toggleReplies(2, false)
+    expect(visibleCommentIds()).toEqual(['comment-1', 'comment-3', 'comment-4', 'comment-2'])
+    expect(list).toHaveBeenCalledTimes(1)
+  })
 
   it('submits from the selected comment row with its parent ID and focuses the saved nested reply', async () => {
     const root = comment(1)
@@ -77,6 +122,8 @@ describe('post comments', () => {
     vi.spyOn(api, 'getCommentContext').mockResolvedValueOnce({ list: [root, comment(2), child, grandchild], before: null, after: null })
     const create = vi.spyOn(api, 'createComment').mockResolvedValueOnce(grandchild)
     renderPost(3)
+    await screen.findByText(root.content, { selector: 'p' })
+    toggleReplies(root.id, true)
     const childRow = (await screen.findByText(child.content, { selector: 'p' })).closest('article')!
     fireEvent.click(within(childRow).getByRole('button', { name: '回复' }))
     const input = within(childRow).getByRole('textbox')
@@ -86,9 +133,10 @@ describe('post comments', () => {
     const grandchildRow = (await screen.findByText(grandchild.content, { selector: 'p' })).closest('article')!
     expect(screen.getByText('/post/17#comment-5')).toBeTruthy()
     expect(document.activeElement).toBe(grandchildRow)
+    expect(within(commentRow(root.id)).getByRole('button', { name: /收起.*回复/ }).getAttribute('aria-expanded')).toBe('true')
     expect(create).toHaveBeenCalledWith('token', 17, { content: 'nested', reply_to_comment_id: 4 })
     expect(within(grandchildRow).getByRole('link', { name: '查看原评论：Writer' }).getAttribute('href')).toBe('/post/17#comment-4')
-    expect(screen.getAllByText(/^Comment \d+$/, { selector: 'p' }).map(el => el.textContent)).toEqual(['Comment 1', 'Comment 4', 'Comment 5', 'Comment 2'])
+    expect(visibleCommentIds()).toEqual(['comment-1', 'comment-4', 'comment-5', 'comment-2'])
     fireEvent.click(screen.getByRole('button', { name: 'Browser back' }))
     expect(screen.getByRole('heading', { name: 'Square' })).toBeTruthy()
   })
@@ -128,6 +176,26 @@ describe('post comments', () => {
     expect(create).toHaveBeenCalledWith('token', 17, { content: 'ordinary' })
   })
 
+  it('reveals a newly posted reply when its discussion was collapsed', async () => {
+    const root = comment(1)
+    const older = reply(2, root)
+    const saved = reply(3, root)
+    vi.spyOn(api, 'listComments').mockResolvedValue({ list: [root, older], pageNo: 1, pageSize: 20, hasMore: false })
+    vi.spyOn(api, 'getCommentContext').mockResolvedValue({ list: [root, older, saved], before: null, after: null })
+    const create = vi.spyOn(api, 'createComment').mockResolvedValue(saved)
+    renderPost(2)
+    await screen.findByText(root.content, { selector: 'p' })
+    const controls = within(commentRow(root.id))
+    expect(controls.getByRole('button', { name: /展开.*回复/ }).getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(controls.getByRole('button', { name: '回复' }))
+    fireEvent.change(controls.getByRole('textbox'), { target: { value: 'another answer' } })
+    fireEvent.click(controls.getByRole('button', { name: /发送/ }))
+    const posted = await screen.findByText(saved.content, { selector: 'p' })
+    expect(create).toHaveBeenCalledWith('token', 17, { content: 'another answer', reply_to_comment_id: root.id })
+    expect(document.activeElement).toBe(posted.closest('article'))
+    expect(within(commentRow(root.id)).getByRole('button', { name: /收起.*回复/ }).getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('removes a deleted parent and its quote from existing and late-arriving replies while preserving descendants', async () => {
     const parent = comment(1)
     const child = reply(2, parent)
@@ -152,7 +220,28 @@ describe('post comments', () => {
     expect(screen.queryByText('Comment 1')).toBeNull()
     expect(screen.getAllByText('原评论已删除')).toHaveLength(2)
     expect(screen.getByText(child.content, { selector: 'p' })).toBeTruthy()
+    toggleReplies(child.id, true)
     expect(screen.getByRole('link', { name: '查看原评论：Writer' }).getAttribute('href')).toBe('/post/17#comment-2')
+  })
+
+  it('opens only the thread containing a deep-linked descendant and focuses that comment', async () => {
+    const root = comment(1)
+    const other = comment(2)
+    const child = reply(3, root)
+    const target = reply(4, child)
+    vi.spyOn(api, 'getCommentContext').mockResolvedValueOnce({
+      list: [root, other, child, target, reply(5, other)], before: null, after: null,
+    })
+    const list = vi.spyOn(api, 'listComments')
+    renderPost(5, '#comment-4')
+    const row = (await screen.findByText(target.content, { selector: 'p' })).closest('article')!
+    expect(document.activeElement).toBe(row)
+    expect(within(commentRow(1)).getByRole('button', { name: /收起.*回复/ }).getAttribute('aria-expanded')).toBe('true')
+    expect(within(commentRow(2)).getByRole('button', { name: /展开.*回复/ }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Comment 5', { selector: 'p' })).toBeNull()
+    toggleReplies(1, false)
+    expect(screen.queryByText(target.content, { selector: 'p' })).toBeNull()
+    expect(list).not.toHaveBeenCalled()
   })
 
   it('opens the target directly, extends either boundary, and focuses once per target', async () => {

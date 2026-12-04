@@ -1,34 +1,31 @@
 import type { Comment } from '../types'
 
-interface ThreadRow {
-  comment: Comment
-  depth: number
+export interface CommentThread {
+  root: Comment
+  replies: Comment[]
 }
 
-// A context window can start inside a thread. Show those replies immediately
-// and attach them to the parent when an earlier page brings it into view.
-export function threadRows(comments: Comment[], removed: Set<number>): ThreadRow[] {
+export function groupComments(comments: Comment[], removed: Set<number>): CommentThread[] {
   const visible = comments.filter((comment) => !removed.has(comment.id))
-  const loaded = new Set(visible.map((comment) => comment.id))
-  const children = new Map<number, Comment[]>()
-  const roots: ThreadRow[] = []
+  const byId = new Map(visible.map((comment) => [comment.id, comment]))
+  const rootById = new Map<number, Comment>()
+  const groups = new Map<number, CommentThread>()
   for (const comment of visible) {
-    const parent = comment.reply_to
-    if (parent && !parent.deleted && loaded.has(parent.id)) {
-      const siblings = children.get(parent.id)
-      if (siblings) siblings.push(comment)
-      else children.set(parent.id, [comment])
-    } else {
-      roots.push({ comment, depth: parent ? 1 : 0 })
+    // Missing or deleted parents start a locally readable thread. Following the
+    // loaded chain again after pagination naturally joins it to its real root.
+    const chain: number[] = []
+    let root = comment
+    while (!rootById.has(root.id)) {
+      chain.push(root.id)
+      const parent = root.reply_to && !root.reply_to.deleted && byId.get(root.reply_to.id)
+      if (!parent) break
+      root = parent
     }
+    root = rootById.get(root.id) ?? root
+    for (const id of chain) rootById.set(id, root)
+    const group = groups.get(root.id) ?? { root, replies: [] }
+    if (comment.id !== root.id) group.replies.push(comment)
+    groups.set(root.id, group)
   }
-  const rows: ThreadRow[] = []
-  const stack = roots.reverse()
-  while (stack.length > 0) {
-    const row = stack.pop()!
-    rows.push(row)
-    const replies = children.get(row.comment.id) ?? []
-    for (let i = replies.length - 1; i >= 0; i--) stack.push({ comment: replies[i], depth: row.depth + 1 })
-  }
-  return rows
+  return [...groups.values()]
 }
