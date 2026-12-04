@@ -107,7 +107,8 @@ func (s *PostService) CreatePost(ctx context.Context, userID uint, title, conten
 		Content: content,
 		Visible: model.VisiblePublic,
 	}
-	return s.afterPostWrite(ctx, s.postRepo.CreatePost(ctx, post))
+	err = s.postRepo.CreatePost(ctx, post)
+	return s.afterPostWrite(ctx, post.ID, err)
 }
 
 var errPrivatePost = errors.New("private post")
@@ -139,7 +140,7 @@ func (s *PostService) GetPostByID(ctx context.Context, id uint, viewerID uint) (
 
 func (s *PostService) readPostWithAuthor(ctx context.Context, id, viewerID uint) (*model.Post, error) {
 	var private *model.Post
-	post, err := postcache.ReadPosts(ctx, s.countCache, fmt.Sprintf("detail:%d", id), func(ctx context.Context) (*model.Post, error) {
+	post, err := postcache.ReadPostDetail(ctx, s.countCache, id, func(ctx context.Context) (*model.Post, error) {
 		post, err := s.postRepo.FindPostByID(ctx, id)
 		if err != nil {
 			return nil, err
@@ -156,7 +157,7 @@ func (s *PostService) readPostWithAuthor(ctx context.Context, id, viewerID uint)
 		if cached == nil || cached.ID != id || cached.Visible != model.VisiblePublic {
 			return false, nil
 		}
-		return s.postRepo.PublicPostsCurrent(ctx, []uint{id}, time.Time{})
+		return s.postRepo.PublicDetailCurrent(ctx, id, cached.UpdateTime)
 	})
 	if !errors.Is(err, errPrivatePost) {
 		return post, err
@@ -193,20 +194,32 @@ func (s *PostService) GetPostsByUser(ctx context.Context, userID uint, q paginat
 
 // GetPublicPostsByUser 分页获取某用户的公开帖（他人主页）
 func (s *PostService) GetPublicPostsByUser(ctx context.Context, targetUserID uint, q pagination.Query) (pagination.Result[PostSummary], error) {
-	user, err := s.userRepo.FindUserByID(ctx, targetUserID)
-	if err != nil {
-		return pagination.Result[PostSummary]{}, err
-	}
-	if user == nil {
-		return pagination.Result[PostSummary]{}, bizerr.ErrUserNotFound
-	}
-
 	q.Normalize()
-	posts, err := s.postRepo.FindPublicPostsByUserID(ctx, targetUserID, q.Offset(), q.PageSize)
+	key := fmt.Sprintf("author:%d:%d:%d", targetUserID, q.PageNo, q.PageSize)
+	posts, err := postcache.ReadPosts(ctx, s.countCache, key, func(ctx context.Context) ([]model.Post, error) {
+		user, err := s.userRepo.FindUserByID(ctx, targetUserID)
+		if err != nil {
+			return nil, err
+		}
+		if user == nil {
+			return nil, bizerr.ErrUserNotFound
+		}
+		rows, err := s.postRepo.FindPublicPostsByUserID(ctx, targetUserID, q.Offset(), q.PageSize)
+		for i := range rows {
+			rows[i].User = user
+		}
+		return rows, err
+	}, func(ctx context.Context, rows []model.Post) (bool, error) {
+		ids := make([]uint, len(rows))
+		for i := range rows {
+			ids[i] = rows[i].ID
+		}
+		return s.postRepo.PublicPostsCurrent(ctx, ids, time.Time{})
+	})
 	if err != nil {
 		return pagination.Result[PostSummary]{}, err
 	}
-	summaries, err := s.summarizePosts(ctx, posts)
+	summaries, err := s.withPostCounts(ctx, posts)
 	if err != nil {
 		return pagination.Result[PostSummary]{}, err
 	}
@@ -277,7 +290,7 @@ func (s *PostService) UpdatePost(ctx context.Context, postID uint, userID uint, 
 	if _, err := requireActiveActor(ctx, s.userRepo, userID); err != nil {
 		return err
 	}
-	return s.afterPostWrite(ctx, mapPostMutationError(s.postRepo.UpdatePost(ctx, postID, title, content)))
+	return s.afterPostWrite(ctx, postID, mapPostMutationError(s.postRepo.UpdatePost(ctx, postID, title, content)))
 }
 
 // DeletePost 删除帖子，作者和管理员均可操作。
@@ -295,7 +308,8 @@ func (s *PostService) DeletePost(ctx context.Context, postID uint, userID uint) 
 		s.countCache.DeleteLikeCounts(ctx, postID)
 		s.countCache.DeleteCommentCounts(ctx, postID)
 	}
-	s.countCache.InvalidatePostReads(ctx)
+	s.countCache.InvalidatePost(ctx, postID)
+	s.countCache.InvalidateComments(ctx, postID)
 	return nil
 }
 
@@ -324,7 +338,7 @@ func (s *PostService) PinPost(ctx context.Context, postID uint, userID uint, dur
 	if err := mapPostMutationError(s.postRepo.SetPostPinnedUntil(ctx, postID, &pinnedUntil)); err != nil {
 		return time.Time{}, err
 	}
-	s.countCache.InvalidatePostReads(ctx)
+	s.countCache.InvalidatePost(ctx, postID)
 	return pinnedUntil, nil
 }
 
@@ -340,7 +354,7 @@ func (s *PostService) UnpinPost(ctx context.Context, postID uint, userID uint) e
 	if post == nil {
 		return bizerr.ErrPostNotFound
 	}
-	return s.afterPostWrite(ctx, mapPostMutationError(s.postRepo.SetPostPinnedUntil(ctx, postID, nil)))
+	return s.afterPostWrite(ctx, postID, mapPostMutationError(s.postRepo.SetPostPinnedUntil(ctx, postID, nil)))
 }
 
 // SetPostVisible 设置帖子可见性，需验证当前用户是否为作者
@@ -354,12 +368,16 @@ func (s *PostService) SetPostVisible(ctx context.Context, postID uint, userID ui
 	if _, err := s.requireAuthor(ctx, postID, userID); err != nil {
 		return err
 	}
-	return s.afterPostWrite(ctx, mapPostMutationError(s.postRepo.UpdatePostVisible(ctx, postID, visible)))
+	err := mapPostMutationError(s.postRepo.UpdatePostVisible(ctx, postID, visible))
+	if err == nil {
+		s.countCache.InvalidateComments(ctx, postID)
+	}
+	return s.afterPostWrite(ctx, postID, err)
 }
 
-func (s *PostService) afterPostWrite(ctx context.Context, err error) error {
+func (s *PostService) afterPostWrite(ctx context.Context, postID uint, err error) error {
 	if err == nil {
-		s.countCache.InvalidatePostReads(ctx)
+		s.countCache.InvalidatePost(ctx, postID)
 	}
 	return err
 }

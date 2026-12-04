@@ -121,6 +121,10 @@ type mutationNotFoundPostRepository struct {
 	post *model.Post
 }
 
+func (*mutationNotFoundPostRepository) PublicDetailCurrent(context.Context, uint, time.Time) (bool, error) {
+	return false, nil
+}
+
 func (*mutationNotFoundPostRepository) CreatePost(context.Context, *model.Post) error { return nil }
 func (r *mutationNotFoundPostRepository) FindPostByID(context.Context, uint) (*model.Post, error) {
 	return r.post, nil
@@ -163,6 +167,9 @@ func (r *mutationNotFoundCommentRepository) FindByID(context.Context, uint) (*mo
 	return r.comment, nil
 }
 func (*mutationNotFoundCommentRepository) FindByPostID(context.Context, uint, int, int) ([]model.Comment, error) {
+	return nil, nil
+}
+func (*mutationNotFoundCommentRepository) FindReplyTargets(context.Context, uint, []uint) ([]model.Comment, error) {
 	return nil, nil
 }
 func (*mutationNotFoundCommentRepository) SoftDelete(context.Context, uint) error {

@@ -114,7 +114,7 @@ func main() {
 	commentMod := comment.Initialize(db, redisStores.Persist, postCountCache)
 	likeMod := like.Initialize(db, redisStores.Persist, postCountCache)
 	messageMod := message.Initialize(db, redisStores.Persist, adminUsers)
-	searchMod := search.Initialize(db, cfg.SearchTimeout)
+	searchMod := search.Initialize(db, cfg.SearchTimeout, postCountCache)
 	rateLimiter, err := middleware.NewTieredRateLimiter(middleware.TieredRateLimitConfig{
 		Login: middleware.RateLimitPolicy{
 			Requests: cfg.RateLimitLoginRequests,

@@ -44,6 +44,9 @@ type PostCountCache struct {
 	postReads        sync.Map
 	posts            readNamespace
 	hotPosts         readNamespace
+	details          readNamespace
+	comments         readNamespace
+	authors          readNamespace
 }
 
 func NewPostCountCache(commands redis.Cmdable, configs ...PostCountConfig) *PostCountCache {
@@ -65,6 +68,9 @@ func NewPostCountCache(commands redis.Cmdable, configs ...PostCountConfig) *Post
 		operationTimeout: config.OperationTimeout,
 		posts:            readNamespace{key: postReadPrefix + "generation"},
 		hotPosts:         readNamespace{key: postReadPrefix + "hot-generation"},
+		details:          readNamespace{key: postReadPrefix + "detail-generation"},
+		comments:         readNamespace{key: postReadPrefix + "comment-generation"},
+		authors:          readNamespace{key: postReadPrefix + "author-generation"},
 	}
 }
 

@@ -102,5 +102,7 @@ CREATE TABLE IF NOT EXISTS `messages` (
 -- 同帖有效评论按创建时间与 ID 排序，用于分页和定位。
 ALTER TABLE `comments` ADD INDEX IF NOT EXISTS `idx_comments_post_deleted_created` (`post_id`, `deleted`, `create_time`, `id`);
 
+ALTER TABLE `comments` ADD COLUMN IF NOT EXISTS `reply_to_comment_id` bigint(20) unsigned DEFAULT NULL COMMENT '回复目标评论ID';
+
 -- end check
 SELECT 'FULL_DDL_OK' AS status;

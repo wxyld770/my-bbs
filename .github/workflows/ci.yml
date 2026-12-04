@@ -211,9 +211,11 @@ jobs:
                   (TABLE_NAME = "messages" AND INDEX_NAME IN ("PRIMARY", "idx_messages_user_deleted_created", "idx_messages_deleted_created"))
                 )),
                 ":",
-                (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_NAME = "messages")
+                (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_NAME = "messages"),
+                ":",
+                (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_NAME = "comments" AND COLUMN_NAME = "reply_to_comment_id" AND LOWER(COLUMN_TYPE) = "bigint(20) unsigned" AND IS_NULLABLE = "YES" AND (COLUMN_DEFAULT IS NULL OR CAST(COLUMN_DEFAULT AS CHAR) = "NULL") AND COALESCE(EXTRA, "") = "" AND COLUMN_COMMENT = "回复目标评论ID")
               );')"
-            if [[ "${state}" != "6:1:1:1:1:1:1:7:7:6:6:17:17:8" ]]; then
+            if [[ "${state}" != "6:1:1:1:1:1:1:7:7:6:6:17:17:8:1" ]]; then
               printf 'unexpected schema contract state: %q\n' "${state}" >&2
               return 1
             fi
@@ -285,7 +287,7 @@ jobs:
           }
 
           stable_production_schema_snapshot() {
-            # The comment index is the only approved change in these four tables.
+            # Exclude the approved comment index and nullable reply column from the baseline comparison.
             docker exec "${container}" mysqldump \
               --user=root \
               --password="${db_password}" \
@@ -298,7 +300,7 @@ jobs:
               comments \
               post_likes \
               posts \
-              invitations | perl -0pe 's/,\n  KEY `idx_comments_post_deleted_created` \([^\n)]+\)//g'
+              invitations | perl -0pe 's/,\n  KEY `idx_comments_post_deleted_created` \([^\n)]+\)//g; s/^  `reply_to_comment_id` [^\n]+,\n//mg'
           }
 
           # A clean database and a fully provisioned database must both converge.
@@ -525,9 +527,11 @@ jobs:
               ":",
               (SELECT COUNT(*) FROM `messages`),
               ":",
+              (SELECT COUNT(*) FROM `comments` WHERE id = 301 AND reply_to_comment_id IS NULL),
+              ":",
               (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_TYPE = "BASE TABLE")
             );')"
-          [[ "${upgraded_state}" == "1:1:1:2:0:6" ]]
+          [[ "${upgraded_state}" == "1:1:1:2:0:1:6" ]]
 
       - name: Build production binary
         env:

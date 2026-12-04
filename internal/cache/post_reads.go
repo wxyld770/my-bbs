@@ -5,19 +5,30 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
 const postReadPrefix = "mybbs:v1:lru:post-read:"
+const PostDetailTTL = time.Hour
 
 // A random generation cannot revive older keys when Redis evicts this key.
 var readGeneration = redis.NewScript(`
 local generation = redis.call('GET', KEYS[1])
-if generation then return generation end
-redis.call('SET', KEYS[1], ARGV[1])
-return ARGV[1]`)
+if not generation then
+  generation = ARGV[1]
+  redis.call('SET', KEYS[1], generation)
+end
+if not KEYS[2] then return generation end
+local scope = redis.call('GET', KEYS[2])
+if not scope then
+  scope = ARGV[2]
+  redis.call('SET', KEYS[2], scope, 'PX', ARGV[3])
+end
+return generation .. ':' .. scope`)
 
 type postReadCall struct {
 	done chan struct{}
@@ -47,6 +58,41 @@ func (c *PostCountCache) InvalidateHotPosts(ctx context.Context) {
 	}
 }
 
+func (c *PostCountCache) InvalidateAuthorReads(ctx context.Context) {
+	if c != nil && c.redis != nil {
+		c.authors.invalidate(ctx, c)
+		c.details.invalidate(ctx, c)
+		c.InvalidatePostReads(ctx)
+	}
+}
+
+func (c *PostCountCache) InvalidatePost(ctx context.Context, id uint) {
+	if c != nil && c.redis != nil {
+		c.invalidateScope(ctx, &c.details, id)
+		c.InvalidatePostReads(ctx)
+	}
+}
+
+func (c *PostCountCache) InvalidateComments(ctx context.Context, postID uint) {
+	if c != nil && c.redis != nil {
+		c.invalidateScope(ctx, &c.comments, postID)
+	}
+}
+
+func (c *PostCountCache) invalidateScope(ctx context.Context, ns *readNamespace, id uint) {
+	op, cancel := c.withTimeout(context.WithoutCancel(ctx))
+	err := c.redis.Del(op, ns.scopeKey(id)).Err()
+	cancel()
+	if err != nil {
+		// The namespace remembers a failed write and retries before serving hits.
+		ns.invalidate(ctx, c)
+	}
+}
+
+func (ns *readNamespace) scopeKey(id uint) string {
+	return ns.key + ":" + strconv.FormatUint(uint64(id), 10)
+}
+
 func (ns *readNamespace) invalidate(ctx context.Context, c *PostCountCache) {
 	ns.publish(context.WithoutCancel(ctx), c, ns.writes.Add(1))
 }
@@ -68,24 +114,52 @@ func ReadPosts[T any](ctx context.Context, c *PostCountCache, key string, load f
 	if c == nil || c.redis == nil {
 		return load(ctx)
 	}
-	return readPosts(ctx, c, &c.posts, key, load, validate...)
+	return readPosts(ctx, c, &c.posts, "", key, c.ttl, load, validate...)
 }
 
 func ReadHotPosts[T any](ctx context.Context, c *PostCountCache, key string, load func(context.Context) (T, error), validate ...func(context.Context, T) (bool, error)) (T, error) {
 	if c == nil || c.redis == nil {
 		return load(ctx)
 	}
-	return readPosts(ctx, c, &c.hotPosts, key, load, validate...)
+	return readPosts(ctx, c, &c.hotPosts, "", key, c.ttl, load, validate...)
 }
 
-func readPosts[T any](ctx context.Context, c *PostCountCache, ns *readNamespace, key string, load func(context.Context) (T, error), validate ...func(context.Context, T) (bool, error)) (T, error) {
+// ReadAuthors caches public profile fields independently of forum activity.
+func ReadAuthors[T any](ctx context.Context, c *PostCountCache, key string, load func(context.Context) (T, error)) (T, error) {
+	if c == nil || c.redis == nil {
+		return load(ctx)
+	}
+	return readPosts(ctx, c, &c.authors, "", key, c.ttl, load)
+}
+
+func ReadPostDetail[T any](ctx context.Context, c *PostCountCache, id uint, load func(context.Context) (T, error), validate func(context.Context, T) (bool, error)) (T, error) {
+	if c == nil || c.redis == nil {
+		return load(ctx)
+	}
+	return readPosts(ctx, c, &c.details, c.details.scopeKey(id), "detail", PostDetailTTL, load, validate)
+}
+
+func ReadComments[T any](ctx context.Context, c *PostCountCache, postID uint, key string, load func(context.Context) (T, error), validate func(context.Context, T) (bool, error)) (T, error) {
+	if c == nil || c.redis == nil {
+		return load(ctx)
+	}
+	return readPosts(ctx, c, &c.comments, c.comments.scopeKey(postID), key, c.ttl, load, validate)
+}
+
+func readPosts[T any](ctx context.Context, c *PostCountCache, ns *readNamespace, scope, key string, ttl time.Duration, load func(context.Context) (T, error), validate ...func(context.Context, T) (bool, error)) (T, error) {
 	// Retry a write that Redis missed during an outage. Every attempt uses a
 	// fresh generation so a delayed retry cannot resurrect cached data.
 	if revision := ns.writes.Load(); revision != ns.published.Load() && !ns.publish(ctx, c, revision) {
 		return load(ctx)
 	}
 	op, cancel := c.withTimeout(ctx)
-	generation, err := readGeneration.Run(op, c.redis, []string{ns.key}, rand.Text()).Text()
+	keys := []string{ns.key}
+	args := []any{rand.Text()}
+	if scope != "" {
+		keys = append(keys, scope)
+		args = append(args, rand.Text(), max(ttl.Milliseconds(), 1))
+	}
+	generation, err := readGeneration.Run(op, c.redis, keys, args...).Text()
 	cancel()
 	if err != nil {
 		return load(ctx)
@@ -140,7 +214,7 @@ func readPosts[T any](ctx context.Context, c *PostCountCache, ns *readNamespace,
 	call.data, err = json.Marshal(value)
 	if err == nil {
 		op, cancel = c.withTimeout(ctx)
-		_ = c.redis.Set(op, key, call.data, c.ttl).Err()
+		_ = c.redis.Set(op, key, call.data, ttl).Err()
 		cancel()
 	}
 	return value, nil

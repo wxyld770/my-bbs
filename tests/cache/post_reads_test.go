@@ -13,6 +13,36 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+func TestDetailCacheLifetimeAndScopedInvalidation(t *testing.T) {
+	ctx := context.Background()
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	c := cache.NewPostCountCache(client)
+	loads := 0
+	read := func(id uint, want int) {
+		t.Helper()
+		got, err := cache.ReadPostDetail(ctx, c, id, func(context.Context) (int, error) {
+			loads++
+			return loads, nil
+		}, func(context.Context, int) (bool, error) { return true, nil })
+		if err != nil || got != want {
+			t.Fatalf("post %d: got=%d err=%v want=%d", id, got, err, want)
+		}
+	}
+	read(1, 1)
+	read(2, 2)
+	server.FastForward(59 * time.Minute)
+	c.InvalidatePost(ctx, 2)
+	read(2, 3)
+	read(1, 1)
+	server.FastForward(time.Minute)
+	read(1, 4)
+	read(2, 3)
+	c.InvalidateAuthorReads(ctx)
+	read(2, 5)
+}
+
 func TestReadPostsCoalescesMissesAndIsolatesInFlightInvalidation(t *testing.T) {
 	ctx := context.Background()
 	server := miniredis.RunT(t)
