@@ -69,34 +69,63 @@ describe('post comments', () => {
   beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll }) })
   afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') })
 
-  it('groups nested replies, submits the selected parent ID, and cancels back to an ordinary comment', async () => {
+  it('submits from the selected comment row with its parent ID and focuses the saved nested reply', async () => {
     const root = comment(1)
     const child = reply(4, root)
     const grandchild = reply(5, child)
     vi.spyOn(api, 'listComments').mockResolvedValue({ list: [root, comment(2), child], pageNo: 1, pageSize: 20, hasMore: false })
     vi.spyOn(api, 'getCommentContext').mockResolvedValueOnce({ list: [root, comment(2), child, grandchild], before: null, after: null })
-    const create = vi.spyOn(api, 'createComment').mockResolvedValueOnce(grandchild).mockResolvedValueOnce(comment(6))
+    const create = vi.spyOn(api, 'createComment').mockResolvedValueOnce(grandchild)
     renderPost(3)
     const childRow = (await screen.findByText(child.content, { selector: 'p' })).closest('article')!
     fireEvent.click(within(childRow).getByRole('button', { name: '回复' }))
-    const input = screen.getByRole('textbox', { name: '评论内容' })
+    const input = within(childRow).getByRole('textbox')
     expect(document.activeElement).toBe(input)
     fireEvent.change(input, { target: { value: 'nested' } })
-    fireEvent.click(screen.getByRole('button', { name: '发送回复' }))
+    fireEvent.click(within(childRow).getByRole('button', { name: /发送/ }))
     const grandchildRow = (await screen.findByText(grandchild.content, { selector: 'p' })).closest('article')!
     expect(screen.getByText('/post/17#comment-5')).toBeTruthy()
     expect(document.activeElement).toBe(grandchildRow)
     expect(create).toHaveBeenCalledWith('token', 17, { content: 'nested', reply_to_comment_id: 4 })
     expect(within(grandchildRow).getByRole('link', { name: '查看原评论：Writer' }).getAttribute('href')).toBe('/post/17#comment-4')
     expect(screen.getAllByText(/^Comment \d+$/, { selector: 'p' }).map(el => el.textContent)).toEqual(['Comment 1', 'Comment 4', 'Comment 5', 'Comment 2'])
-    fireEvent.click(within(grandchildRow).getByRole('button', { name: '回复' }))
-    fireEvent.change(screen.getByRole('textbox', { name: '评论内容' }), { target: { value: 'ordinary' } })
-    fireEvent.click(screen.getByRole('button', { name: '取消回复' }))
-    fireEvent.click(screen.getByRole('button', { name: '发送' }))
-    await screen.findByText('Comment 6', { selector: 'p' })
-    expect(create).toHaveBeenLastCalledWith('token', 17, { content: 'ordinary' })
     fireEvent.click(screen.getByRole('button', { name: 'Browser back' }))
     expect(screen.getByRole('heading', { name: 'Square' })).toBeTruthy()
+  })
+
+  it('keeps a draft per comment while switching replies and preserves the separate ordinary draft on cancel', async () => {
+    const first = comment(1)
+    const second = comment(2)
+    vi.spyOn(api, 'listComments').mockResolvedValue({ list: [first, second], pageNo: 1, pageSize: 20, hasMore: false })
+    const create = vi.spyOn(api, 'createComment').mockResolvedValue(comment(3))
+    renderPost(2)
+    const firstRow = (await screen.findByText(first.content, { selector: 'p' })).closest('article')!
+    const secondRow = screen.getByText(second.content, { selector: 'p' }).closest('article')!
+    const ordinary = screen.getByRole('textbox', { name: '评论内容' }) as HTMLTextAreaElement
+    fireEvent.change(ordinary, { target: { value: 'ordinary' } })
+
+    const openReply = (row: HTMLElement) => {
+      fireEvent.click(within(row).getByRole('button', { name: '回复' }))
+      return within(row).getByRole('textbox') as HTMLTextAreaElement
+    }
+    const firstInput = openReply(firstRow)
+    expect(firstInput.value).toBe('')
+    fireEvent.change(firstInput, { target: { value: 'reply to first' } })
+    const secondInput = openReply(secondRow)
+    expect(secondInput.value).toBe('')
+    expect(within(firstRow).queryByRole('textbox')).toBeNull()
+    fireEvent.change(secondInput, { target: { value: 'reply to second' } })
+    expect(openReply(firstRow).value).toBe('reply to first')
+    expect(openReply(secondRow).value).toBe('reply to second')
+
+    fireEvent.click(within(secondRow).getByRole('button', { name: /取消/ }))
+    expect(within(secondRow).queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('textbox', { name: '评论内容' })).toBe(ordinary)
+    expect(ordinary.value).toBe('ordinary')
+    expect(create).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    await screen.findByText('Comment 3', { selector: 'p' })
+    expect(create).toHaveBeenCalledWith('token', 17, { content: 'ordinary' })
   })
 
   it('removes a deleted parent and its quote from existing and late-arriving replies while preserving descendants', async () => {
@@ -109,10 +138,16 @@ describe('post comments', () => {
     vi.spyOn(api, 'deleteComment').mockResolvedValue({ message: 'OK', requestId: 'del' })
     renderPost(4)
     const row = (await screen.findByText(parent.content, { selector: 'p' })).closest('article')!
+    fireEvent.click(within(row).getByRole('button', { name: '回复' }))
+    const replyBox = within(row).getByRole('textbox')
+    fireEvent.change(replyBox, { target: { value: 'reply to disappearing parent' } })
     fireEvent.click(screen.getByRole('button', { name: '展开更多评论' }))
     fireEvent.click(within(row).getByRole('button', { name: '删除评论' }))
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }))
     await screen.findByText('原评论已删除')
+    expect(replyBox.isConnected).toBe(false)
+    expect(screen.getAllByRole('textbox')).toEqual([screen.getByRole('textbox', { name: '评论内容' })])
+    expect(screen.queryByDisplayValue('reply to disappearing parent')).toBeNull()
     await act(async () => finish({ list: [parent, reply(3, parent), reply(4, child)], pageNo: 2, pageSize: 20, hasMore: false }))
     expect(screen.queryByText('Comment 1')).toBeNull()
     expect(screen.getAllByText('原评论已删除')).toHaveLength(2)

@@ -12,7 +12,7 @@ import { copyToClipboard } from '../lib/clipboard'
 import { threadRows } from '../lib/commentThreads'
 import { getErrorMessage } from '../lib/errors'
 import { formatCount, formatDateTime, formatRelativeTime, getDisplayName } from '../lib/format'
-import { POST_VISIBILITY, type Comment, type CommentReference, type PostDetail, type PostPinDuration } from '../types'
+import { POST_VISIBILITY, type Comment, type PostDetail, type PostPinDuration } from '../types'
 
 const COMMENT_PAGE_SIZE = 20
 
@@ -154,12 +154,22 @@ export function PostPage() {
   return <PostDiscussion key={JSON.stringify([postId, token])} postId={postId} />
 }
 
+type ComposerTarget = 'post' | number
+type CommentDrafts = Partial<Record<ComposerTarget, string>>
+
 function PostDiscussion({ postId }: { postId: number }) {
   const { hash } = useLocation()
-  const [commentText, setCommentText] = useState('')
-  const [replyTo, setReplyTo] = useState<CommentReference | null>(null)
-  const [submittingComment, setSubmittingComment] = useState(false)
+  const [drafts, setDrafts] = useState<CommentDrafts>({})
+  const [pendingComposer, setPendingComposer] = useState<ComposerTarget | null>(null)
   const [deletedIds] = useState(() => new Set<number>())
+  const updateDraft = (composer: ComposerTarget, text: string) => {
+    setDrafts((current) => {
+      const next = { ...current }
+      if (text) next[composer] = text
+      else delete next[composer]
+      return next
+    })
+  }
   const rawId = /^#comment-(\d+)$/.exec(hash)?.[1]
   const parsedId = Number(rawId)
   const target = !hash.startsWith('#comment-') ? null : Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : 0
@@ -167,9 +177,8 @@ function PostDiscussion({ postId }: { postId: number }) {
     <PostThread
       key={target ?? 'discussion'}
       postId={postId} target={target} deletedIds={deletedIds}
-      commentText={commentText} setCommentText={setCommentText}
-      replyTo={replyTo} setReplyTo={setReplyTo}
-      submittingComment={submittingComment} setSubmittingComment={setSubmittingComment}
+      drafts={drafts} updateDraft={updateDraft}
+      pendingComposer={pendingComposer} setPendingComposer={setPendingComposer}
     />
   )
 }
@@ -180,16 +189,14 @@ type Cursors = Record<Direction, string | null>
 interface PostThreadProps {
   postId: number
   target: number | null
-  commentText: string
-  setCommentText: (value: string) => void
-  replyTo: CommentReference | null
-  setReplyTo: (value: CommentReference | null) => void
-  submittingComment: boolean
-  setSubmittingComment: (value: boolean) => void
+  drafts: CommentDrafts
+  updateDraft: (composer: ComposerTarget, text: string) => void
+  pendingComposer: ComposerTarget | null
+  setPendingComposer: (composer: ComposerTarget | null) => void
   deletedIds: Set<number>
 }
 
-function PostThread({ postId, target, commentText, setCommentText, replyTo, setReplyTo, deletedIds, submittingComment, setSubmittingComment }: PostThreadProps) {
+function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingComposer, setPendingComposer }: PostThreadProps) {
   const navigate = useNavigate()
   const { state } = useLocation()
   const homeState = { returnHomeKey: state?.fromHomeKey }
@@ -206,7 +213,11 @@ function PostThread({ postId, target, commentText, setCommentText, replyTo, setR
   const prependAnchor = useRef<{ element: HTMLElement; top: number } | null>(null)
   const readVersion = useRef(0)
   const commentCount = useRef(0)
-  const composerInput = useRef<HTMLTextAreaElement | null>(null)
+  const [activeReply, setActiveReply] = useState<number | null>(null)
+  const replyTrigger = useRef<HTMLButtonElement | null>(null)
+  const focusReplyInput = useCallback((input: HTMLTextAreaElement | null) => {
+    input?.focus({ preventScroll: true })
+  }, [])
   const [commentPage, setCommentPage] = useState(1)
   const [hasMoreComments, setHasMoreComments] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -220,7 +231,10 @@ function PostThread({ postId, target, commentText, setCommentText, replyTo, setR
 
   const validId = Number.isSafeInteger(postId) && postId > 0
   const visibleRows = useMemo(() => threadRows(comments, deletedIds), [comments, deletedIds])
-  const replyUnavailable = Boolean(replyTo && deletedIds.has(replyTo.id))
+  const cancelReply = () => {
+    setActiveReply(null)
+    replyTrigger.current?.focus({ preventScroll: true })
+  }
   const readableComments = useCallback((incoming: Comment[]) => {
     for (const comment of incoming) {
       if (comment.reply_to?.deleted) deletedIds.add(comment.reply_to.id)
@@ -416,15 +430,15 @@ function PostThread({ postId, target, commentText, setCommentText, replyTo, setR
     setDetail((current) => current ? { ...current, comment_count: count } : current)
   }
 
-  const submitComment = async (event: FormEvent<HTMLFormElement>) => {
+  const submitComment = async (event: FormEvent<HTMLFormElement>, composer: ComposerTarget) => {
     event.preventDefault()
-    const content = commentText.trim()
+    const content = drafts[composer]?.trim()
     if (!content) return
     if (!token || !user) {
       openAuth('login')
       return
     }
-    if (!canWrite || replyUnavailable || submittingComment) return
+    if (!canWrite || pendingComposer !== null || (composer !== 'post' && deletedIds.has(composer))) return
     if (new Blob([content]).size > 65535) {
       notify('error', '评论太长了', '请将内容精简后再发布。')
       return
@@ -432,27 +446,28 @@ function PostThread({ postId, target, commentText, setCommentText, replyTo, setR
     const submittedToken = token
 
     const version = readVersion.current
-    setSubmittingComment(true)
+    setPendingComposer(composer)
     try {
-      const createdComment = await api.createComment(submittedToken, postId, replyTo ? { content, reply_to_comment_id: replyTo.id } : { content })
+      const createdComment = await api.createComment(submittedToken, postId, composer === 'post' ? { content } : { content, reply_to_comment_id: composer })
       if (!isCurrentSession(submittedToken)) return
-      if (!replyTo) {
+      if (composer === 'post') {
         const incoming = readableComments([createdComment])
         setComments((current) => mergeComments(current, incoming))
       }
       updateCommentCount(1)
-      setCommentText('')
-      setReplyTo(null)
-      notify('success', replyTo ? '回复已发布' : '评论已发布')
-      if (replyTo && readVersion.current === version) {
+      updateDraft(composer, '')
+      notify('success', composer === 'post' ? '评论已发布' : '回复已发布')
+      if (composer !== 'post' && readVersion.current === version) {
+        setActiveReply(null)
         navigate({ hash: `#comment-${createdComment.id}` }, { replace: true, state })
       }
     } catch (commentError) {
       if (!isCurrentSession(submittedToken)) return
-      if (replyTo && commentError instanceof ApiError && commentError.code === 40403) {
-        deletedIds.add(replyTo.id)
-        setComments((current) => current.filter((comment) => comment.id !== replyTo.id))
-        notify('info', '原评论已删除', '你的草稿已保留。')
+      if (composer !== 'post' && commentError instanceof ApiError && commentError.code === 40403) {
+        deletedIds.add(composer)
+        setActiveReply(null)
+        setComments((current) => current.filter((comment) => comment.id !== composer))
+        notify('info', '原评论已删除，回复未发送')
       } else if (handleSessionError(commentError, submittedToken)) {
         openAuth('login')
         notify('info', '登录状态已失效', '请重新登录后评论。')
@@ -460,7 +475,7 @@ function PostThread({ postId, target, commentText, setCommentText, replyTo, setR
         notify('error', '评论没有发布', getErrorMessage(commentError))
       }
     } finally {
-      setSubmittingComment(false)
+      setPendingComposer(null)
     }
   }
 
@@ -645,22 +660,11 @@ function PostThread({ postId, target, commentText, setCommentText, replyTo, setR
                     <span>账号已被禁言，当前可以浏览内容，但不能评论或点赞。</span>
                   </div>
                 ) : isAuthenticated ? (
-                  <form className="comment-composer" onSubmit={submitComment}>
-                    {replyTo && (
-                      <div className="comment-composer__reply" aria-live="polite">
-                        <div>
-                          <strong>{replyUnavailable ? '原评论已删除' : `回复 @${getDisplayName(replyTo.user)}`}</strong>
-                          {!replyUnavailable && <span>{replyTo.excerpt}</span>}
-                        </div>
-                        <button type="button" className="text-button" disabled={submittingComment} onClick={() => { setReplyTo(null); composerInput.current?.focus() }}>
-                          <X size={14} aria-hidden="true" />取消回复
-                        </button>
-                      </div>
-                    )}
+                  <form className="comment-composer" onSubmit={(event) => void submitComment(event, 'post')}>
                     <Avatar user={user} size="sm" />
-                    <textarea ref={composerInput} disabled={submittingComment} value={commentText} onChange={(event) => setCommentText(event.target.value)} placeholder={replyTo ? '写下你的回复…' : '写下你的回应…'} aria-label="评论内容" required />
-                    <button className="button button--dark button--small" type="submit" disabled={submittingComment || replyUnavailable || !commentText.trim()}>
-                      <Send size={14} aria-hidden="true" />{submittingComment ? '发送中' : replyTo ? '发送回复' : '发送'}
+                    <textarea disabled={pendingComposer === 'post'} value={drafts.post ?? ''} onChange={(event) => updateDraft('post', event.target.value)} placeholder="写下你的回应…" aria-label="评论内容" required />
+                    <button className="button button--dark button--small" type="submit" disabled={pendingComposer !== null || !drafts.post?.trim()}>
+                      <Send size={14} aria-hidden="true" />{pendingComposer === 'post' ? '发送中' : '发送'}
                     </button>
                   </form>
                 ) : (
@@ -718,13 +722,34 @@ function PostThread({ postId, target, commentText, setCommentText, replyTo, setR
                           )}
                           <p>{comment.content}</p>
                           {(!isAuthenticated || canWrite) && (
-                            <button className="text-button comment__reply-button" type="button" disabled={submittingComment} onClick={() => {
-                              if (!isAuthenticated) { openAuth('login'); return }
-                              setReplyTo({ id: comment.id, user: comment.user, excerpt: Array.from(comment.content.trim()).slice(0, 80).join(''), deleted: false })
-                              composerInput.current?.focus()
-                            }}>
-                              <CornerUpLeft size={14} aria-hidden="true" />回复
-                            </button>
+                            <div className="comment__reply-row">
+                              <button className="text-button comment__reply-button" type="button" disabled={pendingComposer !== null}
+                                aria-expanded={activeReply === comment.id} onClick={(event) => {
+                                  if (!isAuthenticated) { openAuth('login'); return }
+                                  replyTrigger.current = event.currentTarget
+                                  setActiveReply(activeReply === comment.id ? null : comment.id)
+                                }}>
+                                <CornerUpLeft size={14} aria-hidden="true" />回复
+                              </button>
+                              {activeReply === comment.id && (
+                                <form className="comment__reply-form" onSubmit={(event) => void submitComment(event, comment.id)}>
+                                  <textarea ref={focusReplyInput} rows={1} aria-label="回复内容" placeholder={`回复 @${getDisplayName(comment.user)}…`}
+                                    value={drafts[comment.id] ?? ''} disabled={pendingComposer === comment.id} required
+                                    onChange={(event) => updateDraft(comment.id, event.target.value)}
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Escape' && !event.nativeEvent.isComposing) cancelReply()
+                                    }} />
+                                  <button className="button button--dark comment__reply-send" type="submit" title="发送回复" aria-label="发送回复"
+                                    disabled={pendingComposer !== null || !drafts[comment.id]?.trim()}>
+                                    <Send size={15} aria-hidden="true" /><span>{pendingComposer === comment.id ? '发送中' : '发送'}</span>
+                                  </button>
+                                  <button className="text-button comment__reply-cancel" type="button" title="取消回复" aria-label="取消回复"
+                                    disabled={pendingComposer === comment.id} onClick={cancelReply}>
+                                    <X size={16} aria-hidden="true" />
+                                  </button>
+                                </form>
+                              )}
+                            </div>
                           )}
                           {copiedManually === comment.id && (
                             <label className="comment__manual-copy">手动复制链接
