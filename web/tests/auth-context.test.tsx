@@ -116,4 +116,36 @@ describe('AuthProvider public session contract', () => {
     expect(auth.current().isAuthenticated).toBe(false)
     expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
   })
+
+  it('syncs an account switch and logout from another tab and drops cached posts', async () => {
+    vi.spyOn(api, 'getMe').mockImplementation(async (token) => ({
+      user: { ...user, username: token },
+    }))
+    const fetchPost = vi.fn<typeof fetch>().mockImplementation(async () =>
+      Response.json({ code: 0, message: 'ok', data: {} }, { headers: { ETag: '"v1"' } }))
+    vi.stubGlobal('fetch', fetchPost)
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'alice')
+    const auth = renderAuth()
+    await vi.waitFor(() => expect(auth.current().user?.username).toBe('alice'))
+    await api.getPost(7, 'alice')
+
+    await act(async () => {
+      localStorage.setItem(TOKEN_STORAGE_KEY, 'bob')
+      window.dispatchEvent(new StorageEvent('storage', {
+        storageArea: localStorage, key: TOKEN_STORAGE_KEY, oldValue: 'alice', newValue: 'bob',
+      }))
+    })
+    expect(auth.current().isCurrentSession('alice')).toBe(false)
+    expect(auth.current().user?.username).toBe('bob')
+    // No detail was read as Bob. The switch itself must have removed Alice's entry.
+    await api.getPost(7, 'alice')
+    expect(new Headers(fetchPost.mock.lastCall?.[1]?.headers).has('If-None-Match')).toBe(false)
+
+    await act(async () => {
+      localStorage.clear()
+      window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: null }))
+    })
+    expect(auth.current().isCurrentSession(null)).toBe(true)
+    expect(auth.current().user).toBeNull()
+  })
 })

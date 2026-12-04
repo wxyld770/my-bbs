@@ -1,3 +1,4 @@
+import { invalidateRecentPosts, readRecentPost } from './recentPosts'
 import type {
   ApiEnvelope,
   ApiMessage,
@@ -176,6 +177,15 @@ export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<ApiResponse<T>> {
+  return sendRequest(path, options, (response, requestId) =>
+    readApiResponse(response, requestId, options.requireData))
+}
+
+async function sendRequest<T>(
+  path: string,
+  options: ApiRequestOptions,
+  readResponse: (response: Response, requestId: string) => Promise<T>,
+): Promise<T> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_API_TIMEOUT_MS
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new TypeError('请求超时时间必须是正数')
@@ -221,29 +231,7 @@ export async function apiRequest<T>(
     })
 
     const responseRequestId = response.headers.get(REQUEST_ID_HEADER) || requestId
-    const envelope = await readEnvelope<T>(response, responseRequestId)
-
-    if (!response.ok || envelope.code !== 0) {
-      throw new ApiError(envelope.message || defaultHttpMessage(response.status), {
-        status: response.status,
-        code: envelope.code,
-        requestId: responseRequestId,
-      })
-    }
-
-    if (options.requireData && !Object.hasOwn(envelope, 'data')) {
-      throw new ApiError('服务器响应缺少 data 字段', {
-        status: response.status,
-        code: API_ERROR_CODE.RESPONSE,
-        requestId: responseRequestId,
-      })
-    }
-
-    return {
-      data: envelope.data as T,
-      message: envelope.message,
-      requestId: responseRequestId,
-    }
+    return await readResponse(response, responseRequestId)
   } catch (cause) {
     if (requestAbort.reason === 'timeout') {
       throw new ApiError('请求超时，请稍后重试', {
@@ -271,6 +259,35 @@ export async function apiRequest<T>(
   } finally {
     requestAbort.cleanup()
   }
+}
+
+async function readApiResponse<T>(
+  response: Response,
+  requestId: string,
+  requireData?: boolean,
+): Promise<ApiResponse<T>> {
+  const envelope = await readEnvelope<T>(response, requestId)
+  if (!response.ok || envelope.code !== 0) {
+    throw new ApiError(envelope.message || defaultHttpMessage(response.status), {
+      status: response.status,
+      code: envelope.code,
+      requestId,
+    })
+  }
+  if (requireData && !Object.hasOwn(envelope, 'data')) {
+    throw new ApiError('服务器响应缺少 data 字段', {
+      status: response.status,
+      code: API_ERROR_CODE.RESPONSE,
+      requestId,
+    })
+  }
+  return { data: envelope.data as T, message: envelope.message, requestId }
+}
+
+async function postMutation<T>(postId: number | undefined, request: Promise<T>): Promise<T> {
+  const result = await request
+  invalidateRecentPosts(postId)
+  return result
 }
 
 async function requestData<T>(
@@ -457,7 +474,25 @@ export const api = {
   },
 
   getPost(postId: number, token?: string | null): Promise<PostDetail> {
-    return requestData(`/posts/${encodeId(postId)}`, { token })
+    const path = `/posts/${encodeId(postId)}`
+    return readRecentPost(postId, token ?? null, (cached, signal) => sendRequest(path, {
+      token,
+      signal,
+      cache: 'no-store',
+      headers: cached ? { 'If-None-Match': cached.etag } : undefined,
+    }, async (response, requestId) => {
+      const etag = response.headers.get('ETag')
+      if (response.status === 304) {
+        if (!cached || (etag !== null && etag.replace(/^W\//, '') !== cached.etag.replace(/^W\//, ''))) {
+          throw new ApiError('帖子校验响应不匹配', {
+            status: 304, code: API_ERROR_CODE.RESPONSE, requestId,
+          })
+        }
+        return { detail: cached.detail, etag: etag ?? cached.etag }
+      }
+      const { data } = await readApiResponse<PostDetail>(response, requestId, true)
+      return { detail: data, etag }
+    }))
   },
 
   createPost(token: string, input: CreatePostRequest): Promise<ApiMessage> {
@@ -473,33 +508,33 @@ export const api = {
     postId: number,
     input: UpdatePostRequest,
   ): Promise<ApiMessage> {
-    return requestMessage(`/posts/update/${encodeId(postId)}`, {
+    return postMutation(postId, requestMessage(`/posts/update/${encodeId(postId)}`, {
       method: 'POST',
       token,
       body: input,
-    })
+    }))
   },
 
   deletePost(token: string, postId: number): Promise<ApiMessage> {
-    return requestMessage(`/posts/del/${encodeId(postId)}`, {
+    return postMutation(postId, requestMessage(`/posts/del/${encodeId(postId)}`, {
       method: 'POST',
       token,
-    })
+    }))
   },
 
   pinPost(token: string, postId: number, duration: PostPinDuration): Promise<PinPostData> {
-    return requestData(`/posts/pin/${encodeId(postId)}/duration`, {
+    return postMutation(postId, requestData<PinPostData>(`/posts/pin/${encodeId(postId)}/duration`, {
       method: 'POST',
       token,
       body: { duration },
-    })
+    }))
   },
 
   unpinPost(token: string, postId: number): Promise<ApiMessage> {
-    return requestMessage(`/posts/unpin/${encodeId(postId)}`, {
+    return postMutation(postId, requestMessage(`/posts/unpin/${encodeId(postId)}`, {
       method: 'POST',
       token,
-    })
+    }))
   },
 
   setPostVisibility(
@@ -507,11 +542,11 @@ export const api = {
     postId: number,
     visible: PostVisibility,
   ): Promise<ApiMessage> {
-    return requestMessage(`/posts/visible/${encodeId(postId)}`, {
+    return postMutation(postId, requestMessage(`/posts/visible/${encodeId(postId)}`, {
       method: 'POST',
       token,
       body: { visible },
-    })
+    }))
   },
 
   listComments(
@@ -532,32 +567,32 @@ export const api = {
     postId: number,
     input: CreateCommentRequest,
   ): Promise<Comment> {
-    return requestData(`/posts/${encodeId(postId)}/comments/create`, {
+    return postMutation(postId, requestData<Comment>(`/posts/${encodeId(postId)}/comments/create`, {
       method: 'POST',
       token,
       body: input,
-    })
+    }))
   },
 
-  deleteComment(token: string, commentId: number): Promise<ApiMessage> {
-    return requestMessage(`/comments/del/${encodeId(commentId)}`, {
+  deleteComment(token: string, commentId: number, postId?: number): Promise<ApiMessage> {
+    return postMutation(postId, requestMessage(`/comments/del/${encodeId(commentId)}`, {
       method: 'POST',
       token,
-    })
+    }))
   },
 
   likePost(token: string, postId: number): Promise<LikeData> {
-    return requestData(`/posts/${encodeId(postId)}/like`, {
+    return postMutation(postId, requestData<LikeData>(`/posts/${encodeId(postId)}/like`, {
       method: 'PUT',
       token,
-    })
+    }))
   },
 
   unlikePost(token: string, postId: number): Promise<LikeData> {
-    return requestData(`/posts/${encodeId(postId)}/like`, {
+    return postMutation(postId, requestData<LikeData>(`/posts/${encodeId(postId)}/like`, {
       method: 'DELETE',
       token,
-    })
+    }))
   },
 }
 
