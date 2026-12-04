@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowUp, ArrowDown, CornerUpLeft, Heart, Link2, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { ArrowLeft, ArrowUp, ArrowDown, ChevronDown, ChevronUp, CornerUpLeft, Heart, Link2, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
 import { api, ApiError } from '../lib/api'
 import { copyToClipboard } from '../lib/clipboard'
-import { threadRows } from '../lib/commentThreads'
+import { groupComments, type CommentThread } from '../lib/commentThreads'
 import { getErrorMessage } from '../lib/errors'
 import { formatCount, formatDateTime, formatRelativeTime, getDisplayName } from '../lib/format'
 import { POST_VISIBILITY, type Comment, type PostDetail, type PostPinDuration } from '../types'
@@ -204,13 +204,14 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
   const { openAuth, openComposer, notify, contentVersion, invalidateHome, patchHomePost } = useUI()
   const [detail, setDetail] = useState<PostDetail | null>(null)
   const [comments, setComments] = useState<Comment[]>([])
+  const [expandedIds, setExpandedIds] = useState(() => new Set(target ? [target] : []))
   const [cursors, setCursors] = useState<Cursors | null>(null)
   const [pendingDirection, setPendingDirection] = useState<Direction | null>(null)
   const [targetNotice, setTargetNotice] = useState('')
   const [copiedManually, setCopiedManually] = useState<number | null>(null)
   const focusApplied = useRef(false)
   const targetElement = useRef<HTMLElement | null>(null)
-  const prependAnchor = useRef<{ element: HTMLElement; top: number } | null>(null)
+  const prependAnchor = useRef<{ id: string; top: number } | null>(null)
   const readVersion = useRef(0)
   const commentCount = useRef(0)
   const [activeReply, setActiveReply] = useState<number | null>(null)
@@ -230,7 +231,23 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
   const [postAction, setPostAction] = useState<'delete' | 'pin' | null>(null)
 
   const validId = Number.isSafeInteger(postId) && postId > 0
-  const visibleRows = useMemo(() => threadRows(comments, deletedIds), [comments, deletedIds])
+  const threads = useMemo(() => groupComments(comments, deletedIds), [comments, deletedIds])
+  const allCommentsLoaded = cursors ? !cursors.before && !cursors.after : !hasMoreComments
+  const isExpanded = ({ root, replies }: CommentThread) =>
+    expandedIds.has(root.id) || replies.some((reply) => expandedIds.has(reply.id))
+  const toggleThread = (thread: CommentThread) => {
+    const expand = !isExpanded(thread)
+    // Keep the choice if fetching earlier comments or deleting a parent changes the local root.
+    setExpandedIds((current) => {
+      const next = new Set(current)
+      for (const comment of [thread.root, ...thread.replies]) {
+        if (expand) next.add(comment.id)
+        else next.delete(comment.id)
+      }
+      return next
+    })
+    if (!expand && thread.replies.some((comment) => comment.id === activeReply)) setActiveReply(null)
+  }
   const cancelReply = () => {
     setActiveReply(null)
     replyTrigger.current?.focus({ preventScroll: true })
@@ -316,7 +333,9 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
     const anchor = prependAnchor.current
     if (!anchor) return
     prependAnchor.current = null
-    const delta = anchor.element.getBoundingClientRect().top - anchor.top
+    const element = document.getElementById(anchor.id)
+    if (!element) return
+    const delta = element.getBoundingClientRect().top - anchor.top
     if (delta) window.scrollBy({ top: delta, behavior: 'instant' })
   }, [comments])
 
@@ -504,8 +523,8 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
       const page = await api.getCommentContext(postId, direction === 'before' ? { before: cursor } : { after: cursor })
       if (readVersion.current !== version) return
       if (direction === 'before') {
-        const first = document.querySelector<HTMLElement>('.comment-list > .comment')
-        if (first) prependAnchor.current = { element: first, top: first.getBoundingClientRect().top }
+        const first = document.querySelector<HTMLElement>('.comment-list .comment')
+        if (first) prependAnchor.current = { id: first.id, top: first.getBoundingClientRect().top }
       }
       const incoming = readableComments(page.list)
       setComments((current) => mergeComments(current, incoming))
@@ -555,6 +574,82 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
       setDeletingComment(false)
     }
   }
+
+  const renderComment = (comment: Comment, isReply: boolean, threadToggle?: ReactNode) => (
+    <article
+      className={`comment${isReply ? ' comment--reply' : ''}${comment.id === target ? ' comment--target' : ''}`}
+      key={comment.id}
+      id={`comment-${comment.id}`}
+      ref={comment.id === target ? targetElement : undefined}
+      tabIndex={-1}
+    >
+      <Avatar user={comment.user} size="sm" />
+      <div>
+        <div className="comment__top">
+          <strong>{getDisplayName(comment.user)}</strong>
+          <span>{formatRelativeTime(comment.create_time)}</span>
+          <button className="text-button comment__copy" type="button" onClick={() => void copyCommentLink(comment.id)} title="复制评论链接" aria-label="复制评论链接">
+            <Link2 size={15} aria-hidden="true" />
+          </button>
+          {canWrite && user?.id === comment.user_id && (
+            <button className="text-button comment__delete" type="button" onClick={() => setDeleteTarget(comment)} aria-label="删除评论">
+              <Trash2 size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {!isReply && comment.reply_to && (
+          comment.reply_to.deleted || deletedIds.has(comment.reply_to.id)
+            ? <span className="comment__quote comment__quote--deleted">原评论已删除</span>
+            : <Link className="comment__quote" to={`/post/${postId}#comment-${comment.reply_to.id}`} state={state} aria-label={`查看原评论：${getDisplayName(comment.reply_to.user)}`}>
+                <strong><CornerUpLeft size={13} aria-hidden="true" />回复 @{getDisplayName(comment.reply_to.user)}</strong>
+                <span>{comment.reply_to.excerpt}</span>
+              </Link>
+        )}
+        <p>
+          {isReply && comment.reply_to && (
+            <Link className="comment__quote--compact" to={`/post/${postId}#comment-${comment.reply_to.id}`} state={state} aria-label={`查看原评论：${getDisplayName(comment.reply_to.user)}`}>回复 @{getDisplayName(comment.reply_to.user)}</Link>
+          )}
+          {comment.content}
+        </p>
+        {(!isAuthenticated || canWrite || threadToggle) && (
+          <div className="comment__reply-row">
+            {(!isAuthenticated || canWrite) && <button className="text-button comment__reply-button" type="button" disabled={pendingComposer !== null}
+              aria-expanded={activeReply === comment.id} onClick={(event) => {
+                if (!isAuthenticated) { openAuth('login'); return }
+                replyTrigger.current = event.currentTarget
+                setActiveReply(activeReply === comment.id ? null : comment.id)
+              }}>
+              <CornerUpLeft size={14} aria-hidden="true" />回复
+            </button>}
+            {activeReply === comment.id && (
+              <form className="comment__reply-form" onSubmit={(event) => void submitComment(event, comment.id)}>
+                <textarea ref={focusReplyInput} rows={1} aria-label="回复内容" placeholder={`回复 @${getDisplayName(comment.user)}…`}
+                  value={drafts[comment.id] ?? ''} disabled={pendingComposer === comment.id} required
+                  onChange={(event) => updateDraft(comment.id, event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && !event.nativeEvent.isComposing) cancelReply()
+                  }} />
+                <button className="button button--dark comment__reply-send" type="submit" title="发送回复" aria-label="发送回复"
+                  disabled={pendingComposer !== null || !drafts[comment.id]?.trim()}>
+                  <Send size={15} aria-hidden="true" /><span>{pendingComposer === comment.id ? '发送中' : '发送'}</span>
+                </button>
+                <button className="text-button comment__reply-cancel" type="button" title="取消回复" aria-label="取消回复"
+                  disabled={pendingComposer === comment.id} onClick={cancelReply}>
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </form>
+            )}
+            {threadToggle}
+          </div>
+        )}
+        {copiedManually === comment.id && (
+          <label className="comment__manual-copy">手动复制链接
+            <input readOnly value={new URL(`/post/${postId}#comment-${comment.id}`, window.location.origin).href} onFocus={(event) => event.target.select()} />
+          </label>
+        )}
+      </div>
+    </article>
+  )
 
   if (loading) {
     return (
@@ -681,7 +776,7 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
                     </button>
                   </div>
                 )}
-                {visibleRows.length === 0 ? (
+                {threads.length === 0 ? (
                   <div className="empty-state">
                     <div className="empty-state__icon"><MessageCircle size={23} aria-hidden="true" /></div>
                     <h3>还没有回应</h3>
@@ -689,76 +784,28 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
                   </div>
                 ) : (
                   <div className="comment-list">
-                    {visibleRows.map(({ comment, depth }) => (
-                      <article
-                        className={`comment${depth ? ' comment--reply' : ''}${comment.id === target ? ' comment--target' : ''}`}
-                        style={depth ? { '--reply-depth': Math.min(depth, 3) } as CSSProperties : undefined}
-                        key={comment.id}
-                        id={`comment-${comment.id}`}
-                        ref={comment.id === target ? targetElement : undefined}
-                        tabIndex={-1}
-                      >
-                        <Avatar user={comment.user} size="sm" />
-                        <div>
-                          <div className="comment__top">
-                            <strong>{getDisplayName(comment.user)}</strong>
-                            <span>{formatRelativeTime(comment.create_time)}</span>
-                            <button className="text-button comment__copy" type="button" onClick={() => void copyCommentLink(comment.id)} title="复制评论链接" aria-label="复制评论链接">
-                              <Link2 size={15} aria-hidden="true" />
-                            </button>
-                            {canWrite && user?.id === comment.user_id && (
-                              <button className="text-button comment__delete" type="button" onClick={() => setDeleteTarget(comment)} aria-label="删除评论">
-                                <Trash2 size={14} aria-hidden="true" />
-                              </button>
-                            )}
-                          </div>
-                          {comment.reply_to && (
-                            comment.reply_to.deleted || deletedIds.has(comment.reply_to.id)
-                              ? <span className="comment__quote comment__quote--deleted">原评论已删除</span>
-                              : <Link className="comment__quote" to={`/post/${postId}#comment-${comment.reply_to.id}`} state={state} aria-label={`查看原评论：${getDisplayName(comment.reply_to.user)}`}>
-                                  <strong><CornerUpLeft size={13} aria-hidden="true" />回复 @{getDisplayName(comment.reply_to.user)}</strong>
-                                  <span>{comment.reply_to.excerpt}</span>
-                                </Link>
-                          )}
-                          <p>{comment.content}</p>
-                          {(!isAuthenticated || canWrite) && (
-                            <div className="comment__reply-row">
-                              <button className="text-button comment__reply-button" type="button" disabled={pendingComposer !== null}
-                                aria-expanded={activeReply === comment.id} onClick={(event) => {
-                                  if (!isAuthenticated) { openAuth('login'); return }
-                                  replyTrigger.current = event.currentTarget
-                                  setActiveReply(activeReply === comment.id ? null : comment.id)
-                                }}>
-                                <CornerUpLeft size={14} aria-hidden="true" />回复
-                              </button>
-                              {activeReply === comment.id && (
-                                <form className="comment__reply-form" onSubmit={(event) => void submitComment(event, comment.id)}>
-                                  <textarea ref={focusReplyInput} rows={1} aria-label="回复内容" placeholder={`回复 @${getDisplayName(comment.user)}…`}
-                                    value={drafts[comment.id] ?? ''} disabled={pendingComposer === comment.id} required
-                                    onChange={(event) => updateDraft(comment.id, event.target.value)}
-                                    onKeyDown={(event) => {
-                                      if (event.key === 'Escape' && !event.nativeEvent.isComposing) cancelReply()
-                                    }} />
-                                  <button className="button button--dark comment__reply-send" type="submit" title="发送回复" aria-label="发送回复"
-                                    disabled={pendingComposer !== null || !drafts[comment.id]?.trim()}>
-                                    <Send size={15} aria-hidden="true" /><span>{pendingComposer === comment.id ? '发送中' : '发送'}</span>
-                                  </button>
-                                  <button className="text-button comment__reply-cancel" type="button" title="取消回复" aria-label="取消回复"
-                                    disabled={pendingComposer === comment.id} onClick={cancelReply}>
-                                    <X size={16} aria-hidden="true" />
-                                  </button>
-                                </form>
-                              )}
+                    {threads.map((thread) => {
+                      const { root, replies } = thread
+                      const expanded = isExpanded(thread)
+                      const repliesId = `comment-replies-${root.id}`
+                      const toggle = replies.length > 0 && (
+                        <button className="text-button comment-thread__toggle" type="button"
+                          aria-expanded={expanded} aria-controls={repliesId} onClick={() => toggleThread(thread)}>
+                          {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                          {expanded ? '收起回复' : allCommentsLoaded ? `展开 ${replies.length} 条回复` : '展开回复'}
+                        </button>
+                      )
+                      return (
+                        <div className="comment-thread" key={root.id}>
+                          {renderComment(root, false, toggle)}
+                          {replies.length > 0 && (
+                            <div className="comment-thread__replies" id={repliesId} hidden={!expanded}>
+                              {expanded && replies.map((reply) => renderComment(reply, true))}
                             </div>
                           )}
-                          {copiedManually === comment.id && (
-                            <label className="comment__manual-copy">手动复制链接
-                              <input readOnly value={new URL(`/post/${postId}#comment-${comment.id}`, window.location.origin).href} onFocus={(event) => event.target.select()} />
-                            </label>
-                          )}
                         </div>
-                      </article>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
                 {cursors?.after && (
