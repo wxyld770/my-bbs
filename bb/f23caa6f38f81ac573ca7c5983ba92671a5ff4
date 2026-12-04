@@ -1,0 +1,75 @@
+tests/api/comment_context_test.go
+  s_29fb7e93143e72::t_2582249848781b 130-147,151-157
+  s_29fb7e93143e72::t_775196bd7b1836 38-40
+  s_29fb7e93143e72::t_836aa133c4982f 1-37,41-129
+  s_29fb7e93143e72::t_545b1c9a2d773a 148-150
+web/src/styles.css
+  s_29fb7e93143e72::t_7c420d5ff18b84 1238,1245-1257,1260,1268,1273,1277-1291
+tests/repository/comment_index_test.go
+  s_29fb7e93143e72::t_99efe6b1cdabd2 1-44
+web/src/lib/api.ts
+  s_29fb7e93143e72::t_94d114f11fa6e7 7,526-527
+web/src/pages/PostPage.tsx
+  s_29fb7e93143e72::t_8c3d7ba0f6fb53 153,156-158,162,167-173,175,190,264-266,451,455,464
+  s_29fb7e93143e72::t_7c420d5ff18b84 625
+  s_29fb7e93143e72::t_0dfc697061d2a2 1-2,11,151,159-161,165-166,174,183-189,211,222,226-240,242,252,259,261,269-282
+  s_29fb7e93143e72::t_567848bed66904 448-450,452-454,456-463,465-486,495,624,626-633,643-649,655-657,665-669,675-682
+internal/repository/comment_window.go
+  s_29fb7e93143e72::t_34f23e4edf7cba 1-33
+web/tests/post-comments.test.tsx
+  s_29fb7e93143e72::t_8c3d7ba0f6fb53 78,82
+  s_29fb7e93143e72::t_f110bb4bdc70d4 2,6,27,39,42,61-77,79-81,83-108
+  s_29fb7e93143e72::t_c97c06f887fea2 3,57-60
+开发流程.md
+  s_29fb7e93143e72::t_8c3f871a16d2c4 18,55,63,93
+  s_29fb7e93143e72::t_544bad157cf8e8 53-54,56-62,64-87
+  s_29fb7e93143e72::t_3a52a3a94aac59 5,17
+internal/repository/ports.go
+  s_29fb7e93143e72::t_34f23e4edf7cba 111
+web/src/lib/clipboard.ts
+  s_29fb7e93143e72::t_b2e25e415b1871 1-19
+internal/handler/comment_handler.go
+  s_29fb7e93143e72::t_e9e09927b84edd 72-90
+internal/repository/gormrepo/comment_window.go
+  s_29fb7e93143e72::t_2582249848781b 5,53
+  s_29fb7e93143e72::t_34f23e4edf7cba 1-4,6-52,54-85
+web/src/types.ts
+  s_29fb7e93143e72::t_94d114f11fa6e7 90-95
+readme.md
+  s_29fb7e93143e72::t_75ac717126dab6 87,441,559-564
+internal/handler/httprequest/comment_context.go
+  s_29fb7e93143e72::t_e9e09927b84edd 1-40
+internal/modules/comment/module.go
+  s_29fb7e93143e72::t_e9e09927b84edd 39
+tests/service/repository_not_found_test.go
+  s_29fb7e93143e72::t_34f23e4edf7cba 151
+internal/service/comment_context.go
+  s_29fb7e93143e72::t_e9e09927b84edd 1-5,7-20,27-28,31-35,37-42,45-46,48-50,52-75
+  s_29fb7e93143e72::t_2582249848781b 6,21-26,29-30,36,43-44,47,51
+internal/database/db.go
+  s_29fb7e93143e72::t_cc25174b95acd2 82-89
+scripts/full_ddl.sql
+  s_29fb7e93143e72::t_cc25174b95acd2 102-104
+.github/workflows/ci.yml
+  s_29fb7e93143e72::t_cc25174b95acd2 191,208,216,288,301
+web/src/components/InvitationDialog.tsx
+  s_29fb7e93143e72::t_7c420d5ff18b84 3
+internal/handler/httpresponse/comment.go
+  s_29fb7e93143e72::t_e9e09927b84edd 7,21-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "bbf23caa6f38f81ac573ca7c5983ba92671a5ff4",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
