@@ -83,6 +83,37 @@ describe('post comments', () => {
   beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll }) })
   afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') })
 
+  it('shows the article while the first comment page is pending', async () => {
+    let finish!: (page: PageData<Comment>) => void
+    vi.spyOn(api, 'listComments').mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    renderPost(1)
+    await screen.findByText('Post body')
+    expect(screen.queryByText('还没有回应')).toBeNull()
+    await act(async () => finish({ list: [comment(1)], pageNo: 1, pageSize: 20, hasMore: false }))
+    expect(await screen.findByText('Comment 1')).toBeTruthy()
+  })
+
+  it.each(['list', 'context'])('retries only the failed comment request (%s)', async (mode) => {
+    const failure = new Error('评论服务暂时不可用')
+    const list = vi.spyOn(api, 'listComments')
+    const context = vi.spyOn(api, 'getCommentContext')
+    if (mode === 'context') {
+      context.mockRejectedValueOnce(failure).mockResolvedValueOnce({ list: [comment(1)], before: null, after: null })
+    } else {
+      list.mockRejectedValueOnce(failure).mockResolvedValueOnce({ list: [comment(1)], pageNo: 1, pageSize: 20, hasMore: false })
+    }
+    renderPost(1, mode === 'context' ? '#comment-1' : '')
+    const retry = await screen.findByRole('button', { name: '重试评论' })
+    const article = screen.getByText('Post body')
+    fireEvent.click(retry)
+    const row = (await screen.findByText('Comment 1')).closest('article')
+    expect(screen.getByText('Post body')).toBe(article)
+    expect(api.getPost).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledTimes(mode === 'list' ? 2 : 0)
+    expect(context).toHaveBeenCalledTimes(mode === 'context' ? 2 : 0)
+    if (mode === 'context') expect(document.activeElement).toBe(row)
+  })
+
   it('expands each thread independently, flattens descendants, and keeps an inline draft after collapsing', async () => {
     const first = comment(1)
     const second = comment(2)
@@ -307,7 +338,7 @@ describe('post comments', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除评论' }))
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }))
     await screen.findByText('还没有回应')
-    expect(remove).toHaveBeenCalledWith('token', saved.id)
+    expect(remove).toHaveBeenCalledWith('token', saved.id, 17)
     expect(screen.getByText('0 条回应')).toBeTruthy()
     expect(list).toHaveBeenCalledTimes(1)
   })

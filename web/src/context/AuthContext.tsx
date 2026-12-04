@@ -8,7 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { api, shouldClearToken, tokenStore } from '../lib/api'
+import { api, shouldClearToken, TOKEN_STORAGE_KEY, tokenStore } from '../lib/api'
+import { resetRecentPosts } from '../lib/recentPosts'
 import { USER_STATUS, type LoginRequest, type RegisterRequest, type User } from '../types'
 
 interface AuthContextValue {
@@ -21,7 +22,7 @@ interface AuthContextValue {
   register: (input: RegisterRequest) => Promise<User | null>
   logout: () => Promise<LogoutResult>
   refreshUser: () => Promise<User | null>
-  isCurrentSession: (expectedToken: string) => boolean
+  isCurrentSession: (expectedToken: string | null) => boolean
   clearSession: (expectedToken?: string) => boolean
   handleSessionError: (error: unknown, expectedToken: string) => boolean
 }
@@ -49,14 +50,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { token, user } = session
 
   const isCurrentSession = useCallback(
-    (expectedToken: string) => tokenRef.current === expectedToken,
+    (expectedToken: string | null) => tokenRef.current === expectedToken,
     [],
   )
+
+  useEffect(() => {
+    function syncSession(event: StorageEvent) {
+      if (event.storageArea !== window.localStorage) return
+      if (event.key !== TOKEN_STORAGE_KEY && event.key !== null) return
+      const nextToken = tokenStore.get()
+      if (tokenRef.current === nextToken) return
+      resetRecentPosts()
+      tokenRef.current = nextToken
+      setSession({ token: nextToken, user: null })
+      setIsBootstrapping(Boolean(nextToken))
+    }
+    window.addEventListener('storage', syncSession)
+    return () => window.removeEventListener('storage', syncSession)
+  }, [])
 
   const clearSession = useCallback((expectedToken?: string) => {
     if (expectedToken !== undefined && !isCurrentSession(expectedToken)) {
       return false
     }
+    resetRecentPosts()
     tokenStore.clear(expectedToken)
     tokenRef.current = null
     setSession({ token: null, user: null })
@@ -129,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const data = await api.login(input)
     const profile = await api.getMe(data.token)
     if (!profile.user) throw new Error('登录成功，但未能读取用户资料')
+    resetRecentPosts()
     tokenStore.set(data.token)
     tokenRef.current = data.token
     setSession({ token: data.token, user: profile.user })

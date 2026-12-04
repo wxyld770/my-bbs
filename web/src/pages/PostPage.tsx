@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowUp, ArrowDown, ChevronDown, ChevronUp, CornerUpLeft, Heart, Link2, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -12,9 +12,11 @@ import { copyToClipboard } from '../lib/clipboard'
 import { groupComments, type CommentThread } from '../lib/commentThreads'
 import { getErrorMessage } from '../lib/errors'
 import { formatCount, formatDateTime, formatRelativeTime, getDisplayName } from '../lib/format'
+import { invalidateRecentPosts } from '../lib/recentPosts'
 import { POST_VISIBILITY, type Comment, type PostDetail, type PostPinDuration } from '../types'
 
 const COMMENT_PAGE_SIZE = 20
+const POST_MISSING = '这篇帖子不存在。'
 
 const READING_PROMPTS = [
   {
@@ -158,10 +160,59 @@ type ComposerTarget = 'post' | number
 type CommentDrafts = Partial<Record<ComposerTarget, string>>
 
 function PostDiscussion({ postId }: { postId: number }) {
-  const { hash } = useLocation()
+  const { hash, state } = useLocation()
+  const navigate = useNavigate()
+  const { token, isCurrentSession, handleSessionError } = useAuth()
+  const { contentVersion, patchHomePost, notify } = useUI()
+  const [detail, setDetail] = useState<PostDetail | null>(null)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const commentCount = useRef(0)
   const [drafts, setDrafts] = useState<CommentDrafts>({})
   const [pendingComposer, setPendingComposer] = useState<ComposerTarget | null>(null)
   const [deletedIds] = useState(() => new Set<number>())
+  const removePost = useCallback(() => {
+    patchHomePost(postId, null)
+    setDetail(null)
+    setError(POST_MISSING)
+  }, [patchHomePost, postId])
+  const postUnavailable = useCallback((loadError: unknown) => {
+    if (!(loadError instanceof ApiError && loadError.code === 40402)) return false
+    invalidateRecentPosts(postId)
+    removePost()
+    return true
+  }, [postId, removePost])
+  useEffect(() => {
+    if (!Number.isSafeInteger(postId) || postId <= 0) {
+      setError(POST_MISSING)
+      return
+    }
+    let active = true
+    const current = () => active && isCurrentSession(token)
+    setDetail(null)
+    setError('')
+    api.getPost(postId, token).then((postDetail) => {
+      if (!current()) return
+      commentCount.current = postDetail.comment_count
+      if (postDetail.post.visible !== POST_VISIBILITY.PUBLIC) patchHomePost(postId, null)
+      setDetail(postDetail)
+    }).catch((loadError: unknown) => {
+      if (!current() || postUnavailable(loadError)) return
+      if (token && handleSessionError(loadError, token)) {
+        notify('info', '登录状态已失效', '已按访客身份重新加载。')
+        return
+      }
+      setError(getErrorMessage(loadError))
+    })
+    return () => { active = false }
+  }, [attempt, contentVersion, handleSessionError, isCurrentSession, notify, patchHomePost, postId, postUnavailable, token])
+
+  const updateCommentCount = (delta: number) => {
+    const count = Math.max(0, commentCount.current + delta)
+    commentCount.current = count
+    patchHomePost(postId, { comment_count: count })
+    setDetail((current) => current ? { ...current, comment_count: count } : current)
+  }
   const updateDraft = (composer: ComposerTarget, text: string) => {
     setDrafts((current) => {
       const next = { ...current }
@@ -173,10 +224,28 @@ function PostDiscussion({ postId }: { postId: number }) {
   const rawId = /^#comment-(\d+)$/.exec(hash)?.[1]
   const parsedId = Number(rawId)
   const target = !hash.startsWith('#comment-') ? null : Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : 0
+  if (error) {
+    const missing = error === POST_MISSING
+    return (
+      <div className="page-wrap">
+        <div className="error-state">
+          <div className="error-state__icon">{missing ? <LockKeyhole size={24} aria-hidden="true" /> : <RefreshCw size={24} aria-hidden="true" />}</div>
+          <h2>{missing ? '这篇帖子不在这里' : '暂时无法打开'}</h2>
+          <p>{missing ? '它可能已被删除、设为私密，或从未存在过。' : error}</p>
+          {!missing && <button className="button button--soft" type="button" onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={15} aria-hidden="true" />重试</button>}
+          <button className="button button--dark" type="button" onClick={() => navigate('/', { state: { returnHomeKey: state?.fromHomeKey } })}>返回广场</button>
+        </div>
+      </div>
+    )
+  }
+  if (!detail) {
+    return <div className="page-wrap"><div className="skeleton-card" style={{ height: 540 }} /></div>
+  }
   return (
     <PostThread
       key={target ?? 'discussion'}
-      postId={postId} target={target} deletedIds={deletedIds}
+      detail={detail} setDetail={setDetail} updateCommentCount={updateCommentCount} postUnavailable={postUnavailable} onPostDeleted={removePost}
+      target={target} deletedIds={deletedIds}
       drafts={drafts} updateDraft={updateDraft}
       pendingComposer={pendingComposer} setPendingComposer={setPendingComposer}
     />
@@ -187,7 +256,11 @@ type Direction = 'before' | 'after'
 type Cursors = Record<Direction, string | null>
 
 interface PostThreadProps {
-  postId: number
+  detail: PostDetail
+  setDetail: Dispatch<SetStateAction<PostDetail | null>>
+  updateCommentCount: (delta: number) => void
+  postUnavailable: (error: unknown) => boolean
+  onPostDeleted: () => void
   target: number | null
   drafts: CommentDrafts
   updateDraft: (composer: ComposerTarget, text: string) => void
@@ -196,13 +269,16 @@ interface PostThreadProps {
   deletedIds: Set<number>
 }
 
-function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingComposer, setPendingComposer }: PostThreadProps) {
+function PostThread({
+  detail, setDetail, updateCommentCount, postUnavailable, onPostDeleted, target,
+  drafts, updateDraft, deletedIds, pendingComposer, setPendingComposer,
+}: PostThreadProps) {
+  const postId = detail.post.id
   const navigate = useNavigate()
   const { state } = useLocation()
   const homeState = { returnHomeKey: state?.fromHomeKey }
   const { token, user, isAuthenticated, canWrite, isCurrentSession, handleSessionError } = useAuth()
-  const { openAuth, openComposer, notify, contentVersion, invalidateHome, patchHomePost } = useUI()
-  const [detail, setDetail] = useState<PostDetail | null>(null)
+  const { openAuth, openComposer, notify, invalidateHome, patchHomePost } = useUI()
   const [comments, setComments] = useState<Comment[]>([])
   const [expandedIds, setExpandedIds] = useState(() => new Set(target ? [target] : []))
   const [cursors, setCursors] = useState<Cursors | null>(null)
@@ -213,7 +289,6 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
   const targetElement = useRef<HTMLElement | null>(null)
   const prependAnchor = useRef<{ id: string; top: number } | null>(null)
   const readVersion = useRef(0)
-  const commentCount = useRef(0)
   const [activeReply, setActiveReply] = useState<number | null>(null)
   const replyTrigger = useRef<HTMLButtonElement | null>(null)
   const focusReplyInput = useCallback((input: HTMLTextAreaElement | null) => {
@@ -221,16 +296,17 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
   }, [])
   const [commentPage, setCommentPage] = useState(1)
   const [hasMoreComments, setHasMoreComments] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [loadingComments, setLoadingComments] = useState(false)
-  const [error, setError] = useState('')
+  const [loadingComments, setLoadingComments] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [commentsError, setCommentsError] = useState('')
+  const [commentsAttempt, setCommentsAttempt] = useState(0)
   const [liking, setLiking] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Comment | null>(null)
   const [deletingComment, setDeletingComment] = useState(false)
   const [confirmDeletePost, setConfirmDeletePost] = useState(false)
   const [postAction, setPostAction] = useState<'delete' | 'pin' | null>(null)
 
-  const validId = Number.isSafeInteger(postId) && postId > 0
+  const commentsEnabled = detail.post.visible === POST_VISIBILITY.PUBLIC
   const threads = useMemo(() => groupComments(comments, deletedIds), [comments, deletedIds])
   const allCommentsLoaded = cursors ? !cursors.before && !cursors.after : !hasMoreComments
   const isExpanded = ({ root, replies }: CommentThread) =>
@@ -263,71 +339,51 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
     [postId],
   )
 
-  const loadPost = useCallback(async (active: () => boolean) => {
-    if (!validId) {
-      setError('这篇帖子不存在。')
-      setLoading(false)
-      return
-    }
-    const submittedToken = token
-    setLoading(true)
-    setError('')
-    try {
-      const postDetail = await api.getPost(postId, submittedToken)
-      if (!active() || (submittedToken && !isCurrentSession(submittedToken))) return
-      commentCount.current = postDetail.comment_count
-      setDetail(postDetail)
-      if (postDetail.post.visible === POST_VISIBILITY.PUBLIC) {
+  const isActiveRead = useCallback((version: number) =>
+    readVersion.current === version && isCurrentSession(token), [isCurrentSession, token])
+
+  useEffect(() => {
+    const version = ++readVersion.current
+    const loadComments = async () => {
+      setLoadingComments(true)
+      setCommentsError('')
+      try {
         if (target) {
           try {
             const context = await api.getCommentContext(postId, { commentId: target })
-            if (!active()) return
-            setComments(readableComments(context.list))
+            if (!isActiveRead(version)) return
+            const incoming = readableComments(context.list)
+            setComments((current) => mergeComments(current, incoming))
             setCursors({ before: context.before, after: context.after })
-            setTargetNotice('')
             return
           } catch (contextError) {
-            if (!active()) return
+            if (!isActiveRead(version)) return
             if (!(contextError instanceof ApiError && contextError.code === 40403)) throw contextError
             deletedIds.add(target)
           }
         }
-        setCursors(null)
-        setTargetNotice(target === null ? '' : '这条评论已不可用')
         const page = await api.listComments(postId, { pageNo: 1, pageSize: COMMENT_PAGE_SIZE })
-        if (!active() || (submittedToken && !isCurrentSession(submittedToken))) return
-        setComments(readableComments(page.list))
-        setCommentPage(1)
+        if (!isActiveRead(version)) return
+        setTargetNotice(target === null ? '' : '这条评论已不可用')
+        const incoming = readableComments(page.list)
+        setComments((current) => mergeComments(current, incoming))
         setHasMoreComments(page.hasMore && page.list.length > 0)
-      } else {
-        patchHomePost(postId, null)
-        setComments([])
-        setHasMoreComments(false)
+      } catch (loadError) {
+        if (isActiveRead(version) && !postUnavailable(loadError)) setCommentsError(getErrorMessage(loadError))
+      } finally {
+        if (isActiveRead(version)) setLoadingComments(false)
       }
-    } catch (loadError) {
-      if (!active() || (submittedToken && !isCurrentSession(submittedToken))) return
-      if (loadError instanceof ApiError && loadError.code === 40402) patchHomePost(postId, null)
-      if (submittedToken && handleSessionError(loadError, submittedToken)) {
-        notify('info', '登录状态已失效', '已按访客身份重新加载。')
-      }
-      setError(getErrorMessage(loadError))
-    } finally {
-      if (active() && (!submittedToken || isCurrentSession(submittedToken))) setLoading(false)
     }
-  }, [deletedIds, handleSessionError, isCurrentSession, notify, patchHomePost, postId, readableComments, target, token, validId])
-
-  useEffect(() => {
-    const version = ++readVersion.current
-    void loadPost(() => readVersion.current === version)
+    if (commentsEnabled) void loadComments()
     return () => { ++readVersion.current }
-  }, [contentVersion, loadPost])
+  }, [commentsAttempt, commentsEnabled, deletedIds, isActiveRead, postId, postUnavailable, readableComments, target])
 
   useLayoutEffect(() => {
-    if (loading || !targetElement.current || focusApplied.current) return
+    if (loadingComments || !targetElement.current || focusApplied.current) return
     focusApplied.current = true
     targetElement.current.focus({ preventScroll: true })
     targetElement.current.scrollIntoView({ block: 'center', behavior: 'instant' })
-  }, [loading])
+  }, [loadingComments])
 
   useLayoutEffect(() => {
     const anchor = prependAnchor.current
@@ -339,10 +395,9 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
     if (delta) window.scrollBy({ top: delta, behavior: 'instant' })
   }, [comments])
 
-  const isOwner = Boolean(user && detail && user.id === detail.post.user_id)
+  const isOwner = user?.id === detail.post.user_id
   const isAdmin = user?.is_admin === true
-  const commentsEnabled = detail?.post.visible === POST_VISIBILITY.PUBLIC
-  const canPin = detail?.post.visible === POST_VISIBILITY.PUBLIC
+  const canPin = commentsEnabled
 
   const authorLink = useMemo(() => {
     if (!detail?.post.user) return '/'
@@ -354,7 +409,7 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
       openAuth('login')
       return
     }
-    if (!canWrite || !detail || detail.post.id !== postId) return
+    if (!canWrite) return
     const submittedToken = token
     const submittedPostId = postId
     const shouldLike = !detail.is_liked
@@ -392,7 +447,7 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
   }
 
   const togglePin = async (duration?: PostPinDuration) => {
-    if (!token || !detail || !isAdmin || !canWrite) return
+    if (!token || !isAdmin || !canWrite) return
     if (!detail.post.is_pinned && !canPin) return
     const submittedToken = token
     setPostAction('pin')
@@ -425,13 +480,15 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
   }
 
   const deletePost = async () => {
-    if (!token || !detail || !isAdmin || !canWrite) return
+    if (!token || !isAdmin || !canWrite) return
     const submittedToken = token
+    const version = readVersion.current
     setPostAction('delete')
     try {
       await api.deletePost(submittedToken, postId)
       if (!isCurrentSession(submittedToken)) return
-      patchHomePost(postId, null)
+      onPostDeleted()
+      if (!isActiveRead(version)) return
       setConfirmDeletePost(false)
       notify('success', '帖子已删除')
       navigate('/', { replace: true, state: homeState })
@@ -440,13 +497,6 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
     } finally {
       setPostAction(null)
     }
-  }
-
-  const updateCommentCount = (delta: number) => {
-    const count = Math.max(0, commentCount.current + delta)
-    commentCount.current = count
-    patchHomePost(postId, { comment_count: count })
-    setDetail((current) => current ? { ...current, comment_count: count } : current)
   }
 
   const submitComment = async (event: FormEvent<HTMLFormElement>, composer: ComposerTarget) => {
@@ -499,18 +549,21 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
   }
 
   const loadMoreComments = async () => {
-    setLoadingComments(true)
+    if (loadingMore || !hasMoreComments) return
+    const version = readVersion.current
+    setLoadingMore(true)
     try {
       const nextPage = commentPage + 1
       const page = await api.listComments(postId, { pageNo: nextPage, pageSize: COMMENT_PAGE_SIZE })
+      if (!isActiveRead(version)) return
       const visibleComments = readableComments(page.list)
       setComments((current) => mergeComments(current, visibleComments))
       setCommentPage(nextPage)
       setHasMoreComments(page.hasMore && page.list.length > 0)
     } catch (loadError) {
-      notify('error', '评论加载失败', getErrorMessage(loadError))
+      if (isActiveRead(version) && !postUnavailable(loadError)) notify('error', '评论加载失败', getErrorMessage(loadError))
     } finally {
-      setLoadingComments(false)
+      if (isActiveRead(version)) setLoadingMore(false)
     }
   }
 
@@ -521,7 +574,7 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
     setPendingDirection(direction)
     try {
       const page = await api.getCommentContext(postId, direction === 'before' ? { before: cursor } : { after: cursor })
-      if (readVersion.current !== version) return
+      if (!isActiveRead(version)) return
       if (direction === 'before') {
         const first = document.querySelector<HTMLElement>('.comment-list .comment')
         if (first) prependAnchor.current = { id: first.id, top: first.getBoundingClientRect().top }
@@ -530,15 +583,9 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
       setComments((current) => mergeComments(current, incoming))
       setCursors((current) => current && { ...current, [direction]: page[direction] })
     } catch (loadError) {
-      if (readVersion.current !== version) return
-      if (loadError instanceof ApiError && loadError.code === 40402) {
-        patchHomePost(postId, null)
-        setError(getErrorMessage(loadError))
-      } else {
-        notify('error', '评论加载失败', getErrorMessage(loadError))
-      }
+      if (isActiveRead(version) && !postUnavailable(loadError)) notify('error', '评论加载失败', getErrorMessage(loadError))
     } finally {
-      setPendingDirection(null)
+      if (isActiveRead(version)) setPendingDirection(null)
     }
   }
 
@@ -558,7 +605,7 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
     const submittedToken = token
     setDeletingComment(true)
     try {
-      await api.deleteComment(submittedToken, deleteTarget.id)
+      await api.deleteComment(submittedToken, deleteTarget.id, postId)
       if (!isCurrentSession(submittedToken)) return
       deletedIds.add(deleteTarget.id)
       if (deleteTarget.id === target) setTargetNotice('这条评论已不可用')
@@ -650,28 +697,6 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
       </div>
     </article>
   )
-
-  if (loading) {
-    return (
-      <div className="page-wrap">
-        <div className="skeleton-card" style={{ height: 540 }} />
-      </div>
-    )
-  }
-
-  if (error || !detail) {
-    const missing = error && (error.includes('不存在') || error.includes('找不到'))
-    return (
-      <div className="page-wrap">
-        <div className="error-state">
-          <div className="error-state__icon">{missing ? <LockKeyhole size={24} aria-hidden="true" /> : <RefreshCw size={24} aria-hidden="true" />}</div>
-          <h2>{missing ? '这篇帖子不在这里' : '暂时无法打开'}</h2>
-          <p>{missing ? '它可能已被删除、设为私密，或从未存在过。' : error}</p>
-          <button className="button button--dark" type="button" onClick={() => navigate('/', { state: homeState })}>返回广场</button>
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div className="page-wrap">
@@ -769,6 +794,15 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
                 {targetNotice && (
                   <p className="read-only-notice" role="status" tabIndex={-1} ref={(element) => { targetElement.current = element }}>{targetNotice}</p>
                 )}
+                {loadingComments && <p className="load-more" role="status">评论加载中…</p>}
+                {commentsError && (
+                  <div className="empty-state">
+                    <p role="alert">评论加载失败，{commentsError}</p>
+                    <button className="button button--soft" type="button" onClick={() => setCommentsAttempt((value) => value + 1)}>
+                      <RefreshCw size={15} aria-hidden="true" />重试评论
+                    </button>
+                  </div>
+                )}
                 {cursors?.before && (
                   <div className="load-more">
                     <button className="button button--soft" type="button" disabled={Boolean(pendingDirection)} onClick={() => void loadContextPage('before')}>
@@ -776,13 +810,14 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
                     </button>
                   </div>
                 )}
-                {threads.length === 0 ? (
+                {threads.length === 0 && !loadingComments && !commentsError && (
                   <div className="empty-state">
                     <div className="empty-state__icon"><MessageCircle size={23} aria-hidden="true" /></div>
                     <h3>还没有回应</h3>
                     <p>读完有一点共鸣？留下第一条评论吧。</p>
                   </div>
-                ) : (
+                )}
+                {threads.length > 0 && (
                   <div className="comment-list">
                     {threads.map((thread) => {
                       const { root, replies } = thread
@@ -817,8 +852,8 @@ function PostThread({ postId, target, drafts, updateDraft, deletedIds, pendingCo
                 )}
                 {!cursors && hasMoreComments && (
                   <div className="load-more">
-                    <button className="button button--soft" type="button" onClick={() => void loadMoreComments()} disabled={loadingComments}>
-                      {loadingComments ? '正在加载…' : '展开更多评论'}
+                    <button className="button button--soft" type="button" onClick={() => void loadMoreComments()} disabled={loadingMore}>
+                      {loadingMore ? '正在加载…' : '展开更多评论'}
                     </button>
                   </div>
                 )}

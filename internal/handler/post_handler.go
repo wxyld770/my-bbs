@@ -45,6 +45,9 @@ func (h *PostHandler) CreatePost(c *gin.Context) {
 }
 
 func (h *PostHandler) GetPost(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-cache")
+	c.Writer.Header().Add("Vary", "Authorization")
+
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
 		response.ReportError(c, bizerr.ErrInvalidPostID)
@@ -62,7 +65,7 @@ func (h *PostHandler) GetPost(c *gin.Context) {
 		return
 	}
 
-	response.OK(c, httpresp.NewPostDetailResponse(detail))
+	response.OKIfModified(c, httpresp.NewPostDetailResponse(detail))
 }
 
 func (h *PostHandler) GetHotPosts(c *gin.Context) {
