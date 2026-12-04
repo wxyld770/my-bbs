@@ -188,6 +188,7 @@ jobs:
                 )),
                 ":",
                 (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = "my_bbs" AND SUB_PART IS NULL AND UPPER(INDEX_TYPE) = "BTREE" AND (
+                  (TABLE_NAME = "comments" AND INDEX_NAME = "idx_comments_post_deleted_created" AND NON_UNIQUE = 1 AND COLUMN_NAME = ELT(SEQ_IN_INDEX, "post_id", "deleted", "create_time", "id")) OR
                   (TABLE_NAME = "users" AND INDEX_NAME = "idx_users_invite_code" AND NON_UNIQUE = 0 AND SEQ_IN_INDEX = 1 AND COLUMN_NAME = "invite_code") OR
                   (TABLE_NAME = "invitations" AND INDEX_NAME = "PRIMARY" AND NON_UNIQUE = 0 AND SEQ_IN_INDEX = 1 AND COLUMN_NAME = "id") OR
                   (TABLE_NAME = "invitations" AND INDEX_NAME = "idx_invitations_code" AND NON_UNIQUE = 0 AND SEQ_IN_INDEX = 1 AND COLUMN_NAME = "code") OR
@@ -204,6 +205,7 @@ jobs:
                 )),
                 ":",
                 (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = "my_bbs" AND (
+                  (TABLE_NAME = "comments" AND INDEX_NAME = "idx_comments_post_deleted_created") OR
                   (TABLE_NAME = "users" AND INDEX_NAME = "idx_users_invite_code") OR
                   (TABLE_NAME = "invitations" AND INDEX_NAME IN ("PRIMARY", "idx_invitations_code", "idx_invitations_creator_id", "idx_invitations_used_by")) OR
                   (TABLE_NAME = "messages" AND INDEX_NAME IN ("PRIMARY", "idx_messages_user_deleted_created", "idx_messages_deleted_created"))
@@ -211,7 +213,7 @@ jobs:
                 ":",
                 (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_NAME = "messages")
               );')"
-            if [[ "${state}" != "6:1:1:1:1:1:1:7:7:6:6:13:13:8" ]]; then
+            if [[ "${state}" != "6:1:1:1:1:1:1:7:7:6:6:17:17:8" ]]; then
               printf 'unexpected schema contract state: %q\n' "${state}" >&2
               return 1
             fi
@@ -283,6 +285,7 @@ jobs:
           }
 
           stable_production_schema_snapshot() {
+            # The comment index is the only approved change in these four tables.
             docker exec "${container}" mysqldump \
               --user=root \
               --password="${db_password}" \
@@ -295,7 +298,7 @@ jobs:
               comments \
               post_likes \
               posts \
-              invitations
+              invitations | perl -0pe 's/,\n  KEY `idx_comments_post_deleted_created` \([^\n)]+\)//g'
           }
 
           # A clean database and a fully provisioned database must both converge.

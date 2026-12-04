@@ -108,6 +108,7 @@ type CommentCounter interface {
 // CommentRepository 是评论用例所需的持久化端口。
 type CommentRepository interface {
 	CommentCounter
+	CommentWindowReader
 	Create(ctx context.Context, comment *model.Comment) error
 	FindByID(ctx context.Context, id uint) (*model.Comment, error)
 	FindByPostID(ctx context.Context, postID uint, offset, limit int) ([]model.Comment, error)

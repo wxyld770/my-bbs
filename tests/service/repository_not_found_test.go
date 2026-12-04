@@ -148,6 +148,7 @@ func (*mutationNotFoundPostRepository) DeletePost(context.Context, uint) error {
 }
 
 type mutationNotFoundCommentRepository struct {
+	repository.CommentWindowReader
 	comment *model.Comment
 }
 

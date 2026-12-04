@@ -1,5 +1,5 @@
-import { ArrowLeft, Heart, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { ArrowLeft, ArrowUp, ArrowDown, Heart, Link2, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -8,6 +8,7 @@ import { PinControl } from '../components/PinControl'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
 import { api, ApiError } from '../lib/api'
+import { copyToClipboard } from '../lib/clipboard'
 import { getErrorMessage } from '../lib/errors'
 import { formatCount, formatDateTime, formatRelativeTime, getDisplayName } from '../lib/format'
 import { POST_VISIBILITY, type Comment, type PostDetail, type PostPinDuration } from '../types'
@@ -147,11 +148,31 @@ function mergeComments(current: Comment[], incoming: Comment[]): Comment[] {
 
 export function PostPage() {
   const { id } = useParams()
+  const { token } = useAuth()
   const postId = Number(id)
-  return <PostThread key={postId} postId={postId} />
+  return <PostDiscussion key={JSON.stringify([postId, token])} postId={postId} />
 }
 
-function PostThread({ postId }: { postId: number }) {
+function PostDiscussion({ postId }: { postId: number }) {
+  const { hash } = useLocation()
+  const [commentText, setCommentText] = useState('')
+  const rawId = /^#comment-(\d+)$/.exec(hash)?.[1]
+  const parsedId = Number(rawId)
+  const target = !hash.startsWith('#comment-') ? null : Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : 0
+  return <PostThread key={target ?? 'discussion'} postId={postId} target={target} commentText={commentText} setCommentText={setCommentText} />
+}
+
+type Direction = 'before' | 'after'
+type Cursors = Record<Direction, string | null>
+
+interface PostThreadProps {
+  postId: number
+  target: number | null
+  commentText: string
+  setCommentText: (value: string) => void
+}
+
+function PostThread({ postId, target, commentText, setCommentText }: PostThreadProps) {
   const navigate = useNavigate()
   const { state } = useLocation()
   const homeState = { returnHomeKey: state?.fromHomeKey }
@@ -159,6 +180,14 @@ function PostThread({ postId }: { postId: number }) {
   const { openAuth, openComposer, notify, contentVersion, invalidateHome, patchHomePost } = useUI()
   const [detail, setDetail] = useState<PostDetail | null>(null)
   const [comments, setComments] = useState<Comment[]>([])
+  const [cursors, setCursors] = useState<Cursors | null>(null)
+  const [pendingDirection, setPendingDirection] = useState<Direction | null>(null)
+  const [targetNotice, setTargetNotice] = useState('')
+  const [copiedManually, setCopiedManually] = useState<number | null>(null)
+  const focusApplied = useRef(false)
+  const targetElement = useRef<HTMLElement | null>(null)
+  const prependAnchor = useRef<{ element: HTMLElement; top: number } | null>(null)
+  const readVersion = useRef(0)
   const commentCount = useRef(0)
   const deletedCommentIds = useRef(new Set<number>())
   const [commentPage, setCommentPage] = useState(1)
@@ -166,7 +195,6 @@ function PostThread({ postId }: { postId: number }) {
   const [loading, setLoading] = useState(true)
   const [loadingComments, setLoadingComments] = useState(false)
   const [error, setError] = useState('')
-  const [commentText, setCommentText] = useState('')
   const [submittingComment, setSubmittingComment] = useState(false)
   const [liking, setLiking] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Comment | null>(null)
@@ -180,7 +208,7 @@ function PostThread({ postId }: { postId: number }) {
     [postId],
   )
 
-  const loadPost = useCallback(async () => {
+  const loadPost = useCallback(async (active: () => boolean) => {
     if (!validId) {
       setError('这篇帖子不存在。')
       setLoading(false)
@@ -191,12 +219,27 @@ function PostThread({ postId }: { postId: number }) {
     setError('')
     try {
       const postDetail = await api.getPost(postId, submittedToken)
-      if (submittedToken && !isCurrentSession(submittedToken)) return
+      if (!active() || (submittedToken && !isCurrentSession(submittedToken))) return
       commentCount.current = postDetail.comment_count
       setDetail(postDetail)
       if (postDetail.post.visible === POST_VISIBILITY.PUBLIC) {
+        if (target) {
+          try {
+            const context = await api.getCommentContext(postId, { commentId: target })
+            if (!active()) return
+            setComments(context.list)
+            setCursors({ before: context.before, after: context.after })
+            setTargetNotice('')
+            return
+          } catch (contextError) {
+            if (!active()) return
+            if (!(contextError instanceof ApiError && contextError.code === 40403)) throw contextError
+          }
+        }
+        setCursors(null)
+        setTargetNotice(target === null ? '' : '这条评论已不可用')
         const page = await api.listComments(postId, { pageNo: 1, pageSize: COMMENT_PAGE_SIZE })
-        if (submittedToken && !isCurrentSession(submittedToken)) return
+        if (!active() || (submittedToken && !isCurrentSession(submittedToken))) return
         setComments(page.list.filter((comment) => !deletedCommentIds.current.has(comment.id)))
         setCommentPage(1)
         setHasMoreComments(page.hasMore && page.list.length > 0)
@@ -206,20 +249,37 @@ function PostThread({ postId }: { postId: number }) {
         setHasMoreComments(false)
       }
     } catch (loadError) {
-      if (submittedToken && !isCurrentSession(submittedToken)) return
+      if (!active() || (submittedToken && !isCurrentSession(submittedToken))) return
       if (loadError instanceof ApiError && loadError.code === 40402) patchHomePost(postId, null)
       if (submittedToken && handleSessionError(loadError, submittedToken)) {
         notify('info', '登录状态已失效', '已按访客身份重新加载。')
       }
       setError(getErrorMessage(loadError))
     } finally {
-      if (!submittedToken || isCurrentSession(submittedToken)) setLoading(false)
+      if (active() && (!submittedToken || isCurrentSession(submittedToken))) setLoading(false)
     }
-  }, [handleSessionError, isCurrentSession, notify, patchHomePost, postId, token, validId])
+  }, [handleSessionError, isCurrentSession, notify, patchHomePost, postId, target, token, validId])
 
   useEffect(() => {
-    void loadPost()
+    const version = ++readVersion.current
+    void loadPost(() => readVersion.current === version)
+    return () => { ++readVersion.current }
   }, [contentVersion, loadPost])
+
+  useLayoutEffect(() => {
+    if (loading || !targetElement.current || focusApplied.current) return
+    focusApplied.current = true
+    targetElement.current.focus({ preventScroll: true })
+    targetElement.current.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }, [loading])
+
+  useLayoutEffect(() => {
+    const anchor = prependAnchor.current
+    if (!anchor) return
+    prependAnchor.current = null
+    const delta = anchor.element.getBoundingClientRect().top - anchor.top
+    if (delta) window.scrollBy({ top: delta, behavior: 'instant' })
+  }, [comments])
 
   const isOwner = Boolean(user && detail && user.id === detail.post.user_id)
   const isAdmin = user?.is_admin === true
@@ -385,6 +445,45 @@ function PostThread({ postId }: { postId: number }) {
     }
   }
 
+  const loadContextPage = async (direction: Direction) => {
+    const cursor = cursors?.[direction]
+    if (!cursor || pendingDirection) return
+    const version = readVersion.current
+    setPendingDirection(direction)
+    try {
+      const page = await api.getCommentContext(postId, direction === 'before' ? { before: cursor } : { after: cursor })
+      if (readVersion.current !== version) return
+      if (direction === 'before') {
+        const first = document.querySelector<HTMLElement>('.comment-list > .comment')
+        if (first) prependAnchor.current = { element: first, top: first.getBoundingClientRect().top }
+      }
+      const incoming = page.list.filter((comment) => !deletedCommentIds.current.has(comment.id))
+      setComments((current) => mergeComments(current, incoming))
+      setCursors((current) => current && { ...current, [direction]: page[direction] })
+    } catch (loadError) {
+      if (readVersion.current !== version) return
+      if (loadError instanceof ApiError && loadError.code === 40402) {
+        patchHomePost(postId, null)
+        setError(getErrorMessage(loadError))
+      } else {
+        notify('error', '评论加载失败', getErrorMessage(loadError))
+      }
+    } finally {
+      setPendingDirection(null)
+    }
+  }
+
+  const copyCommentLink = async (id: number) => {
+    const url = new URL(`/post/${postId}#comment-${id}`, window.location.origin)
+    try {
+      await copyToClipboard(url.href)
+      setCopiedManually(null)
+      notify('success', '评论链接已复制')
+    } catch {
+      setCopiedManually(id)
+    }
+  }
+
   const deleteComment = async () => {
     if (!deleteTarget || !token || !canWrite) return
     const submittedToken = token
@@ -393,6 +492,7 @@ function PostThread({ postId }: { postId: number }) {
       await api.deleteComment(submittedToken, deleteTarget.id)
       if (!isCurrentSession(submittedToken)) return
       deletedCommentIds.current.add(deleteTarget.id)
+      if (deleteTarget.id === target) setTargetNotice('这条评论已不可用')
       setComments((current) => current.filter((comment) => comment.id !== deleteTarget.id))
       updateCommentCount(-1)
       setDeleteTarget(null)
@@ -521,6 +621,16 @@ function PostThread({ postId }: { postId: number }) {
                   <button className="button button--soft button--wide" type="button" onClick={() => openAuth('login')}>登录后参与讨论</button>
                 )}
 
+                {targetNotice && (
+                  <p className="read-only-notice" role="status" tabIndex={-1} ref={(element) => { targetElement.current = element }}>{targetNotice}</p>
+                )}
+                {cursors?.before && (
+                  <div className="load-more">
+                    <button className="button button--soft" type="button" disabled={Boolean(pendingDirection)} onClick={() => void loadContextPage('before')}>
+                      <ArrowUp size={15} aria-hidden="true" />{pendingDirection === 'before' ? '正在加载…' : '查看更早的评论'}
+                    </button>
+                  </div>
+                )}
                 {comments.length === 0 ? (
                   <div className="empty-state">
                     <div className="empty-state__icon"><MessageCircle size={23} aria-hidden="true" /></div>
@@ -530,12 +640,21 @@ function PostThread({ postId }: { postId: number }) {
                 ) : (
                   <div className="comment-list">
                     {comments.map((comment) => (
-                      <article className="comment" key={comment.id}>
+                      <article
+                        className={comment.id === target ? 'comment comment--target' : 'comment'}
+                        key={comment.id}
+                        id={`comment-${comment.id}`}
+                        ref={comment.id === target ? targetElement : undefined}
+                        tabIndex={-1}
+                      >
                         <Avatar user={comment.user} size="sm" />
                         <div>
                           <div className="comment__top">
                             <strong>{getDisplayName(comment.user)}</strong>
                             <span>{formatRelativeTime(comment.create_time)}</span>
+                            <button className="text-button comment__copy" type="button" onClick={() => void copyCommentLink(comment.id)} title="复制评论链接" aria-label="复制评论链接">
+                              <Link2 size={15} aria-hidden="true" />
+                            </button>
                             {canWrite && user?.id === comment.user_id && (
                               <button className="text-button comment__delete" type="button" onClick={() => setDeleteTarget(comment)} aria-label="删除评论">
                                 <Trash2 size={14} aria-hidden="true" />
@@ -543,12 +662,24 @@ function PostThread({ postId }: { postId: number }) {
                             )}
                           </div>
                           <p>{comment.content}</p>
+                          {copiedManually === comment.id && (
+                            <label className="comment__manual-copy">手动复制链接
+                              <input readOnly value={new URL(`/post/${postId}#comment-${comment.id}`, window.location.origin).href} onFocus={(event) => event.target.select()} />
+                            </label>
+                          )}
                         </div>
                       </article>
                     ))}
                   </div>
                 )}
-                {hasMoreComments && (
+                {cursors?.after && (
+                  <div className="load-more">
+                    <button className="button button--soft" type="button" disabled={Boolean(pendingDirection)} onClick={() => void loadContextPage('after')}>
+                      <ArrowDown size={15} aria-hidden="true" />{pendingDirection === 'after' ? '正在加载…' : '查看更晚的评论'}
+                    </button>
+                  </div>
+                )}
+                {!cursors && hasMoreComments && (
                   <div className="load-more">
                     <button className="button button--soft" type="button" onClick={() => void loadMoreComments()} disabled={loadingComments}>
                       {loadingComments ? '正在加载…' : '展开更多评论'}

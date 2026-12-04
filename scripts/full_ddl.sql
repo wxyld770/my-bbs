@@ -99,5 +99,8 @@ CREATE TABLE IF NOT EXISTS `messages` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- 同帖有效评论按创建时间与 ID 排序，用于分页和定位。
+ALTER TABLE `comments` ADD INDEX IF NOT EXISTS `idx_comments_post_deleted_created` (`post_id`, `deleted`, `create_time`, `id`);
+
 -- end check
 SELECT 'FULL_DDL_OK' AS status;

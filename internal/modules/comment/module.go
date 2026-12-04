@@ -36,6 +36,7 @@ func Initialize(db *gorm.DB, redisClient redis.Cmdable, countCaches ...*postcach
 // Register 实现 router.RouteRegister 接口
 func (m *Module) Register(r *gin.RouterGroup) {
 	r.GET("/posts/:id/comments", m.Handler.ListComments)
+	r.GET("/posts/:id/comments/context", m.Handler.GetCommentContext)
 
 	auth := r.Group("/")
 	auth.Use(middleware.Auth(m.userRepo, m.redis))

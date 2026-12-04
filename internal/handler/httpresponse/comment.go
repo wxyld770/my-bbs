@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"my-bbs/internal/model"
+	"my-bbs/internal/service"
 	"my-bbs/pkg/pagination"
 )
 
@@ -15,6 +16,20 @@ type CommentResponse struct {
 	UserID     uint          `json:"user_id"`
 	Content    string        `json:"content"`
 	User       *UserResponse `json:"user"`
+}
+
+type CommentContextResponse struct {
+	List   []CommentResponse `json:"list"`
+	Before *string           `json:"before"`
+	After  *string           `json:"after"`
+}
+
+func NewCommentContextResponse(window service.CommentContext) CommentContextResponse {
+	list := make([]CommentResponse, len(window.List))
+	for i, comment := range window.List {
+		list[i] = NewCommentResponse(comment)
+	}
+	return CommentContextResponse{List: list, Before: window.Before, After: window.After}
 }
 
 func NewCommentPageResponse(result pagination.Result[model.Comment]) PageResponse[CommentResponse] {

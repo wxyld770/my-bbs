@@ -69,6 +69,25 @@ func (h *CommentHandler) ListComments(c *gin.Context) {
 	response.OK(c, httpresp.NewCommentPageResponse(result))
 }
 
+func (h *CommentHandler) GetCommentContext(c *gin.Context) {
+	postID, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
+	if err != nil || postID == 0 {
+		response.ReportError(c, bizerr.ErrInvalidPostID)
+		return
+	}
+	q, err := httpreq.BindCommentContext(c, uint(postID))
+	if err != nil {
+		response.ReportError(c, err)
+		return
+	}
+	window, err := h.commentService.GetCommentContext(c.Request.Context(), uint(postID), q)
+	if err != nil {
+		response.ReportError(c, err)
+		return
+	}
+	response.OK(c, httpresp.NewCommentContextResponse(window))
+}
+
 func (h *CommentHandler) DeleteComment(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {

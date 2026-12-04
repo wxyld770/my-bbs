@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../src/context/AuthContext'
 import { UIProvider } from '../src/context/UIContext'
-import { api, TOKEN_STORAGE_KEY } from '../src/lib/api'
+import { api, ApiError, TOKEN_STORAGE_KEY } from '../src/lib/api'
 import { PostPage } from '../src/pages/PostPage'
 import { POST_VISIBILITY, USER_STATUS, type Comment, type PageData, type User } from '../src/types'
 
@@ -24,7 +24,7 @@ const firstPage = Array.from({ length: 20 }, (_, index) => ({
   ...comment(index + 1), create_time: '2026-09-14T11:00:00Z',
 }))
 
-function renderPost(commentCount: number) {
+function renderPost(commentCount: number, hash = '') {
   localStorage.setItem(TOKEN_STORAGE_KEY, 'token')
   vi.spyOn(api, 'getMe').mockResolvedValue({ user })
   vi.spyOn(api, 'getPost').mockResolvedValue({
@@ -36,9 +36,10 @@ function renderPost(commentCount: number) {
     like_count: 0, comment_count: commentCount, is_liked: false,
   })
   render(
-    <MemoryRouter initialEntries={['/post/17']}>
+    <MemoryRouter initialEntries={[`/post/17${hash}`]}>
       <AuthProvider>
         <UIProvider>
+          <Link to="/post/17#comment-51">Another comment</Link>
           <Routes><Route path="/post/:id" element={<PostPage />} /></Routes>
         </UIProvider>
       </AuthProvider>
@@ -53,6 +54,58 @@ async function sendComment(content: string) {
 }
 
 describe('post comments', () => {
+  const scroll = vi.fn()
+  beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll }) })
+  afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') })
+
+  it('opens the target directly, extends either boundary, and focuses once per target', async () => {
+    const list = vi.spyOn(api, 'listComments')
+    const context = vi.spyOn(api, 'getCommentContext')
+      .mockResolvedValueOnce({ list: [comment(42), comment(43), comment(44)], before: 'left', after: 'right' })
+      .mockResolvedValueOnce({ list: [comment(41), comment(42)], before: null, after: null })
+      .mockResolvedValueOnce({ list: [comment(44), comment(45)], before: null, after: null })
+      .mockResolvedValueOnce({ list: [comment(51)], before: null, after: null })
+    renderPost(51, '#comment-43')
+    const row = (await screen.findByText('Comment 43')).closest('article')!
+    expect(document.activeElement).toBe(row)
+    expect(row.classList.contains('comment--target')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '查看更早的评论' }))
+    await screen.findByText('Comment 41')
+    fireEvent.click(screen.getByRole('button', { name: '查看更晚的评论' }))
+    await screen.findByText('Comment 45')
+    expect(screen.getAllByText(/^Comment \d+$/).map(el => el.textContent)).toEqual([41, 42, 43, 44, 45].map(n => `Comment ${n}`))
+    expect(scroll).toHaveBeenCalledTimes(1)
+    fireEvent.change(screen.getByRole('textbox', { name: '评论内容' }), { target: { value: 'unfinished draft' } })
+    fireEvent.click(screen.getByRole('link', { name: 'Another comment' }))
+    const next = await screen.findByText('Comment 51')
+    expect(document.activeElement).toBe(next.closest('article'))
+    expect((screen.getByRole('textbox', { name: '评论内容' }) as HTMLTextAreaElement).value).toBe('unfinished draft')
+    expect(scroll).toHaveBeenCalledTimes(2)
+    expect(context.mock.calls).toEqual([[17, { commentId: 43 }], [17, { before: 'left' }], [17, { after: 'right' }], [17, { commentId: 51 }]])
+    expect(list).not.toHaveBeenCalled()
+  })
+
+  it('shows available discussion for a removed target and copies a surviving comment link', async () => {
+    const copy = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText: copy } } }))
+    vi.spyOn(api, 'getCommentContext').mockRejectedValue(new ApiError('评论不存在', { status: 404, code: 40403, requestId: 'test' }))
+    vi.spyOn(api, 'listComments').mockResolvedValue({ list: [comment(3)], pageNo: 1, pageSize: 20, hasMore: false })
+    renderPost(1, '#comment-43')
+    await screen.findByText('这条评论已不可用')
+    const row = screen.getByText('Comment 3').closest('article')!
+    await act(async () => fireEvent.click(within(row).getByRole('button', { name: '复制评论链接' })))
+    expect(copy).toHaveBeenCalledWith(`${location.origin}/post/17#comment-3`)
+  })
+
+  it('hides post and comments if visibility changes between reading the post and its comment context', async () => {
+    vi.spyOn(api, 'getCommentContext').mockRejectedValue(new ApiError('帖子不存在', { status: 404, code: 40402, requestId: 'test' }))
+    const list = vi.spyOn(api, 'listComments')
+    renderPost(45, '#comment-43')
+    await screen.findByText('这篇帖子不在这里')
+    expect(screen.queryByText('Post body')).toBeNull()
+    expect(list).not.toHaveBeenCalled()
+  })
+
   it('displays the saved comment and deletes it immediately using its database ID', async () => {
     const list = vi.spyOn(api, 'listComments')
       .mockResolvedValue({ list: [], pageNo: 1, pageSize: 20, hasMore: false })

@@ -1,5 +1,6 @@
 import { Check, Copy, KeyRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { copyToClipboard } from '../lib/clipboard'
 
 interface InvitationDialogProps {
   code: string | null
@@ -100,21 +101,4 @@ export function InvitationDialog({ code, onClose }: InvitationDialogProps) {
       </div>
     </div>
   )
-}
-
-async function copyToClipboard(value: string): Promise<void> {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(value)
-    return
-  }
-
-  const textarea = document.createElement('textarea')
-  textarea.value = value
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  const copied = document.execCommand('copy')
-  textarea.remove()
-  if (!copied) throw new Error('复制失败')
 }

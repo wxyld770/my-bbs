@@ -79,6 +79,14 @@ func AutoMigrate(db *gorm.DB) error {
 	); err != nil {
 		return err
 	}
+	// The index includes BaseModel fields but belongs only to comments.
+	const commentIndex = "idx_comments_post_deleted_created"
+	if !db.Migrator().HasIndex(&model.Comment{}, commentIndex) {
+		err := db.Exec("CREATE INDEX " + commentIndex + " ON comments (post_id, deleted, create_time, id)").Error
+		if err != nil && !db.Migrator().HasIndex(&model.Comment{}, commentIndex) {
+			return fmt.Errorf("创建评论定位索引失败: %w", err)
+		}
+	}
 	logger.Info("数据库迁移完成")
 	return nil
 }
