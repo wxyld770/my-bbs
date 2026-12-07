@@ -135,6 +135,22 @@ export interface SiteMessage {
   user: SiteMessageAuthor | null
 }
 
+export interface ReplyNotification {
+  id: number
+  post_id: number
+  post_title: string
+  reply_comment_id: number
+  reply_author: SiteMessageAuthor
+  excerpt: string
+  create_time: ISODateTime
+  read_at: ISODateTime | null
+}
+
+export interface ReplyNotificationPage {
+  list: ReplyNotification[]
+  hasMore: boolean
+}
+
 export interface LikeData {
   liked: boolean
   like_count: number

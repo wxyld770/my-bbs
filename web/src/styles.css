@@ -2419,6 +2419,73 @@ button.stat-pill {
   margin-top: 1rem;
 }
 
+.message-navigation,
+.message-navigation a,
+.reply-card__status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.message-navigation {
+  margin-bottom: 1.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.message-navigation a {
+  padding: 0.7rem 0.85rem;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-soft);
+}
+
+.message-navigation a.active {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.message-nav-link {
+  position: relative;
+}
+
+.unread-badge,
+.reply-card__unread {
+  padding: 0.1rem 0.4rem;
+  border-radius: 99px;
+  background: var(--coral-dark);
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.reply-card--unread {
+  border-inline-start: 4px solid var(--coral-dark);
+}
+
+.reply-card:focus-visible,
+.message-navigation a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.reply-card:hover {
+  background: var(--white);
+  box-shadow: var(--shadow-small);
+}
+
+.reply-card__status {
+  flex-shrink: 0;
+}
+
+.reply-card__post {
+  display: block;
+  margin-top: 0.65rem;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
 .mobile-nav {
   display: none;
 }
@@ -2519,6 +2586,13 @@ button.stat-pill {
 
   .mobile-nav--authenticated {
     grid-template-columns: repeat(5, 1fr);
+  }
+
+  .mobile-nav .unread-badge {
+    position: absolute;
+    top: 0;
+    left: 52%;
+    font-size: 0.63rem;
   }
 
   .mobile-nav.mobile-nav--authenticated .nav-link {

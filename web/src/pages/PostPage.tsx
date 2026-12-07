@@ -13,6 +13,7 @@ import { groupComments, type CommentThread } from '../lib/commentThreads'
 import { getErrorMessage } from '../lib/errors'
 import { formatCount, formatDateTime, formatRelativeTime, getDisplayName } from '../lib/format'
 import { invalidateRecentPosts } from '../lib/recentPosts'
+import { refreshReplyUnreadCount } from '../lib/replyNotifications'
 import { POST_VISIBILITY, type Comment, type PostDetail, type PostPinDuration } from '../types'
 
 const COMMENT_PAGE_SIZE = 20
@@ -287,6 +288,7 @@ function PostThread({
   const [copiedManually, setCopiedManually] = useState<number | null>(null)
   const focusApplied = useRef(false)
   const targetElement = useRef<HTMLElement | null>(null)
+  const acknowledged = useRef<number | null>(null)
   const prependAnchor = useRef<{ id: string; top: number } | null>(null)
   const readVersion = useRef(0)
   const [activeReply, setActiveReply] = useState<number | null>(null)
@@ -384,6 +386,49 @@ function PostThread({
     targetElement.current.focus({ preventScroll: true })
     targetElement.current.scrollIntoView({ block: 'center', behavior: 'instant' })
   }, [loadingComments])
+
+  const origin = state?.replyNotification
+  const notificationId = origin?.ownerId === user?.id && origin?.postId === postId &&
+    origin?.commentId === target && Number.isSafeInteger(origin?.id) && origin.id > 0 ? Number(origin.id) : null
+  useEffect(() => {
+    const row = targetElement.current
+    if (!token || !notificationId || acknowledged.current === notificationId || loadingComments ||
+        !row || row.id !== `comment-${target}`) return
+
+    const controller = new AbortController()
+    let pending = false
+    const acknowledge = async () => {
+      if (pending || controller.signal.aborted || acknowledged.current === notificationId ||
+          !isCurrentSession(token) || document.visibilityState !== 'visible' || !row.isConnected) return
+      const bounds = row.getBoundingClientRect()
+      if (bounds.height <= 0 || bounds.bottom <= 0 || bounds.top >= window.innerHeight) return
+      pending = true
+      try {
+        await api.markReplyNotificationRead(token, notificationId, controller.signal)
+        if (!controller.signal.aborted && isCurrentSession(token)) {
+          acknowledged.current = notificationId
+          refreshReplyUnreadCount()
+        }
+      } catch (error) {
+        if (!controller.signal.aborted && isCurrentSession(token)) handleSessionError(error, token)
+      } finally {
+        pending = false
+      }
+    }
+    const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(acknowledge) : null
+    observer?.observe(row)
+    void acknowledge()
+    document.addEventListener('visibilitychange', acknowledge)
+    window.addEventListener('online', acknowledge)
+    window.addEventListener('focus', acknowledge)
+    return () => {
+      controller.abort()
+      observer?.disconnect()
+      document.removeEventListener('visibilitychange', acknowledge)
+      window.removeEventListener('online', acknowledge)
+      window.removeEventListener('focus', acknowledge)
+    }
+  }, [notificationId, token, target, loadingComments, expandedIds, isCurrentSession, handleSessionError])
 
   useLayoutEffect(() => {
     const anchor = prependAnchor.current

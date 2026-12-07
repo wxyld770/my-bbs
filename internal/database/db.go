@@ -75,6 +75,7 @@ func AutoMigrate(db *gorm.DB) error {
 		&model.Message{},
 		&model.Post{},
 		&model.Comment{},
+		&model.ReplyNotification{},
 		&model.PostLike{},
 	); err != nil {
 		return err

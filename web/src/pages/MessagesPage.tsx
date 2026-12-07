@@ -16,6 +16,7 @@ import {
 } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
+import { MessageNavigation } from '../components/MessageNavigation'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
 import { api } from '../lib/api'
@@ -241,6 +242,7 @@ export function MessagesPage() {
 
   return (
     <div className="page-wrap messages-page">
+      <MessageNavigation />
       <section className={`messages-hero${isAdmin ? ' messages-hero--admin' : ''}`} aria-labelledby="messages-title">
         <div>
           <span className="eyebrow">

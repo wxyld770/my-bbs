@@ -150,7 +150,7 @@ jobs:
               --raw \
               --skip-column-names \
               --execute='SELECT CONCAT(
-                (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_NAME IN ("comments", "post_likes", "posts", "users", "invitations", "messages") AND TABLE_TYPE = "BASE TABLE"),
+                (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_NAME IN ("comments", "post_likes", "posts", "users", "invitations", "messages", "reply_notifications") AND TABLE_TYPE = "BASE TABLE"),
                 ":",
                 (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_NAME = "users" AND COLUMN_NAME = "invite_code" AND LOWER(COLUMN_TYPE) = "char(6)" AND IS_NULLABLE = "YES" AND (COLUMN_DEFAULT IS NULL OR CAST(COLUMN_DEFAULT AS CHAR) = "NULL") AND COALESCE(EXTRA, "") = "" AND LOWER(CHARACTER_SET_NAME) = "utf8mb4" AND LOWER(COLLATION_NAME) = "utf8mb4_unicode_ci" AND COLUMN_COMMENT = "注册时使用的邀请码"),
                 ":",
@@ -215,10 +215,25 @@ jobs:
                 ":",
                 (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_NAME = "comments" AND COLUMN_NAME = "reply_to_comment_id" AND LOWER(COLUMN_TYPE) = "bigint(20) unsigned" AND IS_NULLABLE = "YES" AND (COLUMN_DEFAULT IS NULL OR CAST(COLUMN_DEFAULT AS CHAR) = "NULL") AND COALESCE(EXTRA, "") = "" AND COLUMN_COMMENT = "回复目标评论ID")
               );')"
-            if [[ "${state}" != "6:1:1:1:1:1:1:7:7:6:6:17:17:8:1" ]]; then
+            if [[ "${state}" != "7:1:1:1:1:1:1:7:7:6:6:17:17:8:1" ]]; then
               printf 'unexpected schema contract state: %q\n' "${state}" >&2
               return 1
             fi
+
+            local columns indexes
+            columns="$(db_query 'SELECT CONCAT_WS(":", COLUMN_NAME, LOWER(COLUMN_TYPE), IS_NULLABLE, COALESCE(COLUMN_DEFAULT, "NULL"), EXTRA)
+              FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = "reply_notifications" ORDER BY ORDINAL_POSITION;')"
+            [[ "${columns}" == $'id:bigint(20) unsigned:NO:NULL:auto_increment\nrecipient_id:bigint(20) unsigned:NO:NULL:\npost_id:bigint(20) unsigned:NO:NULL:\nreply_comment_id:bigint(20) unsigned:NO:NULL:\ncreate_time:datetime(3):NO:NULL:\nread_at:datetime(3):YES:NULL:' ]]
+            indexes="$(db_query 'SELECT CONCAT_WS(":", INDEX_NAME, NON_UNIQUE, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX))
+              FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = "reply_notifications"
+              GROUP BY INDEX_NAME, NON_UNIQUE ORDER BY BINARY INDEX_NAME;')"
+            [[ "${indexes}" == $'PRIMARY:0:id\nidx_reply_notifications_recipient_id:1:recipient_id,id\nidx_reply_notifications_unread:1:recipient_id,read_at\nuk_reply_notifications_comment:0:reply_comment_id' ]]
+            [[ "$(db_query 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = "reply_notifications";')" == "InnoDB" ]]
+          }
+
+          db_query() {
+            docker exec "${container}" mysql --user=root --password="${db_password}" --database=my_bbs \
+              --batch --raw --skip-column-names --execute="$1"
           }
 
           schema_snapshot() {
@@ -325,7 +340,8 @@ jobs:
               (SELECT COUNT(*) FROM `comments`) +
               (SELECT COUNT(*) FROM `post_likes`) +
               (SELECT COUNT(*) FROM `invitations`) +
-              (SELECT COUNT(*) FROM `messages`);')"
+              (SELECT COUNT(*) FROM `messages`) +
+              (SELECT COUNT(*) FROM `reply_notifications`);')"
           [[ "${empty_rows}" == "0" ]]
 
           reset_database() {
@@ -527,11 +543,32 @@ jobs:
               ":",
               (SELECT COUNT(*) FROM `messages`),
               ":",
+              (SELECT COUNT(*) FROM `reply_notifications`),
+              ":",
               (SELECT COUNT(*) FROM `comments` WHERE id = 301 AND reply_to_comment_id IS NULL),
               ":",
               (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_TYPE = "BASE TABLE")
             );')"
-          [[ "${upgraded_state}" == "1:1:1:2:0:1:6" ]]
+          [[ "${upgraded_state}" == "1:1:1:2:0:0:1:7" ]]
+
+          # Upgrade from the immediately preceding release, including an existing direct reply.
+          db_query 'DROP TABLE reply_notifications;
+            INSERT INTO comments (id, post_id, user_id, content, reply_to_comment_id)
+            VALUES (302, 201, 102, "existing direct reply", 301);'
+          apply_ddl
+          assert_schema_contract
+          [[ "$(db_query 'SELECT COUNT(*) FROM reply_notifications;')" == 0 ]]
+          [[ "$(db_query 'SELECT reply_to_comment_id FROM comments WHERE id = 302;')" == 301 ]]
+
+          db_query 'INSERT INTO comments (id, post_id, user_id, content, reply_to_comment_id)
+            VALUES (303, 201, 102, "first new reply", 301), (304, 201, 102, "second new reply", 301);
+            INSERT INTO reply_notifications (recipient_id, post_id, reply_comment_id, create_time, read_at)
+            VALUES (101, 201, 303, "2026-01-06 00:00:00.123", NULL),
+                   (101, 201, 304, "2026-01-07 00:00:00.456", "2026-01-07 01:00:00.789");'
+          apply_ddl
+          saved_notifications="$(db_query 'SELECT CONCAT_WS("|",recipient_id,post_id,reply_comment_id,create_time,COALESCE(read_at,"unread"))
+            FROM reply_notifications ORDER BY id;')"
+          [[ "${saved_notifications}" == $'101|201|303|2026-01-06 00:00:00.123|unread\n101|201|304|2026-01-07 00:00:00.456|2026-01-07 01:00:00.789' ]]
 
       - name: Build production binary
         env:

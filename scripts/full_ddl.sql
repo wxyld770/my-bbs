@@ -104,5 +104,19 @@ ALTER TABLE `comments` ADD INDEX IF NOT EXISTS `idx_comments_post_deleted_create
 
 ALTER TABLE `comments` ADD COLUMN IF NOT EXISTS `reply_to_comment_id` bigint(20) unsigned DEFAULT NULL COMMENT '回复目标评论ID';
 
+-- 每条直接回复只通知一次，按接收人分页及统计未读数量。
+CREATE TABLE IF NOT EXISTS `reply_notifications` (
+  `id` BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `recipient_id` BIGINT(20) UNSIGNED NOT NULL COMMENT '接收用户ID',
+  `post_id` BIGINT(20) UNSIGNED NOT NULL COMMENT '帖子ID',
+  `reply_comment_id` BIGINT(20) UNSIGNED NOT NULL COMMENT '触发通知的回复评论ID',
+  `create_time` DATETIME(3) NOT NULL COMMENT '创建时间',
+  `read_at` DATETIME(3) DEFAULT NULL COMMENT '已读时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_reply_notifications_comment` (`reply_comment_id`),
+  KEY `idx_reply_notifications_recipient_id` (`recipient_id`, `id`),
+  KEY `idx_reply_notifications_unread` (`recipient_id`, `read_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- end check
 SELECT 'FULL_DDL_OK' AS status;
