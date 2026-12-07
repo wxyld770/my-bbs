@@ -22,6 +22,7 @@ import type {
   PostListItem,
   PostVisibility,
   RegisterRequest,
+  ReplyNotificationPage,
   SearchData,
   SearchQuery,
   SiteMessage,
@@ -429,6 +430,24 @@ export const api = {
       query: pageQuery(query),
       signal,
     })
+  },
+
+  listReplyNotifications(
+    token: string,
+    before?: number,
+    signal?: AbortSignal,
+  ): Promise<ReplyNotificationPage> {
+    return requestData('/notifications/replies', {
+      token, query: { before, pageSize: 20 }, signal, cache: 'no-store',
+    })
+  },
+
+  getReplyUnreadCount(token: string, signal?: AbortSignal): Promise<{ count: number }> {
+    return requestData('/notifications/unread-count', { token, signal, cache: 'no-store' })
+  },
+
+  markReplyNotificationRead(token: string, id: number, signal?: AbortSignal): Promise<ApiMessage> {
+    return requestMessage(`/notifications/${encodeId(id)}/read`, { method: 'PUT', token, signal })
   },
 
   search(query: SearchQuery, signal?: AbortSignal): Promise<SearchData> {

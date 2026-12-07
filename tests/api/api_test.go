@@ -16,6 +16,7 @@ import (
 	"my-bbs/internal/model"
 	"my-bbs/internal/modules/comment"
 	"my-bbs/internal/modules/like"
+	"my-bbs/internal/modules/notification"
 	"my-bbs/internal/modules/post"
 	"my-bbs/internal/modules/user"
 	"my-bbs/internal/repository/gormrepo"
@@ -71,6 +72,7 @@ func setupTestRouterWithAdminUsers(t *testing.T, usernames ...string) (*gin.Engi
 			post.Initialize(db, redisClient, adminUsers),
 			comment.Initialize(db, redisClient),
 			like.Initialize(db, redisClient),
+			notification.Initialize(db, redisClient),
 		},
 	}
 	return router.SetupRouter(deps), db

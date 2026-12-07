@@ -34,7 +34,7 @@ function HistoryControls() {
   return <><output>{location.pathname}{location.hash}</output><button onClick={() => navigate(-1)}>Browser back</button></>
 }
 
-function renderPost(commentCount: number, hash = '') {
+function renderPost(commentCount: number, hash = '', state?: unknown) {
   localStorage.setItem(TOKEN_STORAGE_KEY, 'token')
   vi.spyOn(api, 'getMe').mockResolvedValue({ user })
   vi.spyOn(api, 'getPost').mockResolvedValue({
@@ -46,7 +46,7 @@ function renderPost(commentCount: number, hash = '') {
     like_count: 0, comment_count: commentCount, is_liked: false,
   })
   render(
-    <MemoryRouter initialEntries={['/', `/post/17${hash}`]}>
+    <MemoryRouter initialEntries={['/', { pathname: '/post/17', hash, state }]}>
       <AuthProvider>
         <UIProvider>
           <Link to="/post/17#comment-51">Another comment</Link>
@@ -82,6 +82,31 @@ describe('post comments', () => {
   const scroll = vi.fn()
   beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll }) })
   afterAll(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') })
+
+  it('marks a notification read only after its exact reply is displayed after a retry', async () => {
+    const saved = reply(2, comment(1))
+    vi.spyOn(api, 'getCommentContext').mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ list: [comment(1), saved], before: null, after: null })
+    const mark = vi.spyOn(api, 'markReplyNotificationRead').mockResolvedValue({ message: 'ok', requestId: 'test' })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 20, 100, 60))
+    renderPost(2, '#comment-2', { replyNotification: { id: 42, ownerId: user.id, postId: 17, commentId: 2 } })
+    const retry = await screen.findByRole('button', { name: '重试评论' })
+    expect(mark).not.toHaveBeenCalled()
+    fireEvent.click(retry)
+    await screen.findByText(saved.content, { selector: 'p' })
+    await vi.waitFor(() => expect(mark).toHaveBeenCalledTimes(1))
+    expect(mark.mock.calls[0].slice(0, 2)).toEqual(['token', 42])
+  })
+
+  it('leaves notifications unread when the reply is missing', async () => {
+    vi.spyOn(api, 'getCommentContext').mockRejectedValue(new ApiError('评论不存在', { code: 40403, status: 404, requestId: 'test' }))
+    vi.spyOn(api, 'listComments').mockResolvedValue({ list: [comment(1)], pageNo: 1, pageSize: 20, hasMore: false })
+    const mark = vi.spyOn(api, 'markReplyNotificationRead')
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 20, 100, 60))
+    renderPost(1, '#comment-2', { replyNotification: { id: 42, ownerId: user.id, postId: 17, commentId: 2 } })
+    await screen.findByText('这条评论已不可用')
+    expect(mark).not.toHaveBeenCalled()
+  })
 
   it('shows the article while the first comment page is pending', async () => {
     let finish!: (page: PageData<Comment>) => void

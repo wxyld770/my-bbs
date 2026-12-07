@@ -1,13 +1,24 @@
 import { Home, LogIn, MessageSquareText, PenLine, Search, UserRound } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useMatch } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useUI } from '../context/UIContext'
 import { getDisplayName } from '../lib/format'
+import { useReplyUnreadCount } from '../lib/replyNotifications'
 import { Avatar } from './Avatar'
 
 export function Shell() {
   const { user, isAuthenticated, canWrite } = useAuth()
   const { openAuth, openComposer, notify } = useUI()
+  const unreadCount = useReplyUnreadCount()
+  const inMessages = Boolean(useMatch('/messages/*'))
+  const messageLink = (
+    <Link className={`nav-link message-nav-link${inMessages ? ' active' : ''}`} to="/messages/replies" aria-current={inMessages ? 'location' : undefined}
+      aria-label={unreadCount > 0 ? `消息，${unreadCount} 条未读回复` : '消息'}>
+      <MessageSquareText size={16} aria-hidden="true" />
+      消息
+      {unreadCount > 0 && <span className="unread-badge" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+    </Link>
+  )
 
   const compose = () => {
     if (!isAuthenticated) {
@@ -44,10 +55,7 @@ export function Shell() {
             </NavLink>
             {isAuthenticated && (
               <>
-                <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/messages">
-                  <MessageSquareText size={16} aria-hidden="true" />
-                  留言
-                </NavLink>
+                {messageLink}
                 <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/me">
                   <UserRound size={16} aria-hidden="true" />
                   我的
@@ -93,12 +101,7 @@ export function Shell() {
           <PenLine size={17} aria-hidden="true" />
           发布
         </button>
-        {isAuthenticated && (
-          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/messages">
-            <MessageSquareText size={17} aria-hidden="true" />
-            留言
-          </NavLink>
-        )}
+        {isAuthenticated && messageLink}
         {isAuthenticated ? (
           <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/me">
             <UserRound size={17} aria-hidden="true" />

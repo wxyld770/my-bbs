@@ -32,6 +32,7 @@ func (r *CommentRepository) Create(ctx context.Context, comment *model.Comment) 
 		if err != nil {
 			return err
 		}
+		var recipientID uint
 		if comment.ReplyToCommentID != nil {
 			var parent model.Comment
 			err := replyTargets(tx, comment.PostID).Clauses(lock).Where("id = ?", *comment.ReplyToCommentID).Take(&parent).Error
@@ -48,8 +49,18 @@ func (r *CommentRepository) Create(ctx context.Context, comment *model.Comment) 
 				}
 			}
 			comment.ReplyTo = &model.CommentReference{ID: parent.ID, User: author, Excerpt: parent.Content}
+			recipientID = parent.UserID
 		}
-		return tx.Create(comment).Error
+		if err := tx.Create(comment).Error; err != nil {
+			return err
+		}
+		if recipientID == 0 || recipientID == comment.UserID {
+			return nil
+		}
+		return tx.Create(&model.ReplyNotification{
+			RecipientID: recipientID, PostID: comment.PostID,
+			ReplyCommentID: comment.ID, CreateTime: comment.CreateTime,
+		}).Error
 	})
 	return translateError(err)
 }
