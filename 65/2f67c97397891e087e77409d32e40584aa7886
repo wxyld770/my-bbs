@@ -1,0 +1,82 @@
+web/src/lib/api.ts
+  s_29fb7e93143e72::t_157ee2a6d3c836 25,435-450
+开发流程.md
+  s_29fb7e93143e72::t_f02e6e66723549 9
+internal/repository/gormrepo/contracts.go
+  s_29fb7e93143e72::t_c222649a8f3972 19
+  s_29fb7e93143e72::t_6cd923aba4b48b 7-18
+internal/model/reply_notification.go
+  s_29fb7e93143e72::t_c222649a8f3972 1-14
+internal/repository/gormrepo/reply_notification_repo.go
+  s_29fb7e93143e72::t_c222649a8f3972 1-59
+internal/database/db.go
+  s_29fb7e93143e72::t_c222649a8f3972 78
+web/src/pages/ReplyNotificationsPage.tsx
+  s_29fb7e93143e72::t_90a1d08ca1230b 1-143
+web/tests/reply-notifications.test.tsx
+  s_29fb7e93143e72::t_5fe57ac8a3323c 1-68,70-136
+  s_29fb7e93143e72::t_3211c2d0fc8757 69
+.github/workflows/ci.yml
+  s_29fb7e93143e72::t_6e6aab26cbf5eb 153,218,222-236,343-344,546-547,552-571
+web/src/pages/MessagesPage.tsx
+  s_29fb7e93143e72::t_c026e1ed866a61 19,245
+internal/service/reply_notification_service.go
+  s_29fb7e93143e72::t_bdee2ccd59a67b 1-81
+internal/handler/httpresponse/reply_notification.go
+  s_29fb7e93143e72::t_bdee2ccd59a67b 1-21,23-38
+  s_29fb7e93143e72::t_6cd923aba4b48b 22
+cmd/main.go
+  s_29fb7e93143e72::t_bdee2ccd59a67b 22,118,161
+web/src/components/MessageNavigation.tsx
+  s_29fb7e93143e72::t_c026e1ed866a61 1-11
+internal/repository/reply_notification.go
+  s_29fb7e93143e72::t_c222649a8f3972 1-26
+web/tests/post-comments.test.tsx
+  s_29fb7e93143e72::t_8a64b9c319a160 37,49,86-109
+scripts/full_ddl.sql
+  s_29fb7e93143e72::t_2aa23ba6daa32f 107-120
+readme.md
+  s_29fb7e93143e72::t_f02e6e66723549 90,445-447
+web/src/pages/PostPage.tsx
+  s_29fb7e93143e72::t_a33bdcd3dd9423 16,291,390-431
+internal/modules/notification/module.go
+  s_29fb7e93143e72::t_bdee2ccd59a67b 1-31
+internal/repository/gormrepo/comment_repo.go
+  s_29fb7e93143e72::t_c222649a8f3972 35,52,54-63
+tests/api/reply_notifications_test.go
+  s_29fb7e93143e72::t_6cd923aba4b48b 36-38
+  s_29fb7e93143e72::t_256004a8de77f6 1-35,39-199
+tests/api/api_test.go
+  s_29fb7e93143e72::t_bdee2ccd59a67b 19,75
+web/src/types.ts
+  s_29fb7e93143e72::t_157ee2a6d3c836 138-153
+internal/handler/httprequest/reply_notification.go
+  s_29fb7e93143e72::t_bdee2ccd59a67b 1-57
+internal/handler/reply_notification_handler.go
+  s_29fb7e93143e72::t_bdee2ccd59a67b 1-58
+web/src/styles.css
+  s_29fb7e93143e72::t_90a1d08ca1230b 2422-2488,2591-2595
+web/src/components/Shell.tsx
+  s_29fb7e93143e72::t_c026e1ed866a61 2,6,12-21,58,104
+web/src/lib/replyNotifications.ts
+  s_29fb7e93143e72::t_157ee2a6d3c836 1-20,22-25,28,30-48
+  s_29fb7e93143e72::t_c026e1ed866a61 21,26-27,29
+web/src/App.tsx
+  s_29fb7e93143e72::t_c026e1ed866a61 10,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "652f67c97397891e087e77409d32e40584aa7886",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
