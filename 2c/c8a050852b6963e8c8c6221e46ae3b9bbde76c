@@ -1,0 +1,19 @@
+开发流程.md
+  s_29fb7e93143e72::t_d619db1be86ef1 12-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "2cc8a050852b6963e8c8c6221e46ae3b9bbde76c",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
