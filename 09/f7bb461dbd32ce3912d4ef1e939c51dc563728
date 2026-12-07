@@ -1,0 +1,40 @@
+tests/api/reply_notifications_test.go
+  s_29fb7e93143e72::t_813f949ecb47fc 75-82,90,92-102,106-108,117
+internal/repository/gormrepo/comment_repo.go
+  s_29fb7e93143e72::t_0e14bb773f69a4 28,35
+readme.md
+  s_29fb7e93143e72::t_9ceb351809e312 90,445-446
+internal/repository/reply_notification.go
+  s_29fb7e93143e72::t_4715972d39e2b8 11-14,16-20
+  s_29fb7e93143e72::t_0e14bb773f69a4 15
+internal/repository/gormrepo/reply_notification_repo.go
+  s_29fb7e93143e72::t_0e14bb773f69a4 36
+internal/handler/httpresponse/reply_notification.go
+  s_29fb7e93143e72::t_0e14bb773f69a4 11,29-32,34
+web/src/components/Shell.tsx
+  s_29fb7e93143e72::t_60d9a21b86bd72 16
+开发流程.md
+  s_29fb7e93143e72::t_653becca23c613 9
+web/src/types.ts
+  s_29fb7e93143e72::t_60d9a21b86bd72 140
+web/src/pages/ReplyNotificationsPage.tsx
+  s_29fb7e93143e72::t_60d9a21b86bd72 26,102,105,112-113,132-135
+web/tests/reply-notifications.test.tsx
+  s_29fb7e93143e72::t_60d9a21b86bd72 56,61-62,66,75,80,83,107,118,129,135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "09f7bb461dbd32ce3912d4ef1e939c51dc563728",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
