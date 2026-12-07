@@ -8,6 +8,7 @@ import (
 
 type ReplyNotificationResponse struct {
 	ID             uint          `json:"id"`
+	Kind           string        `json:"kind"`
 	PostID         uint          `json:"post_id"`
 	PostTitle      string        `json:"post_title"`
 	ReplyCommentID uint          `json:"reply_comment_id"`
@@ -25,8 +26,12 @@ type ReplyNotificationPageResponse struct {
 func NewReplyNotificationPageResponse(page service.ReplyNotificationPage) ReplyNotificationPageResponse {
 	list := make([]ReplyNotificationResponse, len(page.List))
 	for i, n := range page.List {
+		kind := "post_comment"
+		if n.ReplyToCommentID != nil {
+			kind = "comment_reply"
+		}
 		list[i] = ReplyNotificationResponse{
-			ID: n.ID, PostID: n.PostID, PostTitle: n.PostTitle, ReplyCommentID: n.ReplyCommentID,
+			ID: n.ID, Kind: kind, PostID: n.PostID, PostTitle: n.PostTitle, ReplyCommentID: n.ReplyCommentID,
 			ReplyAuthor: newUserResponse(n.ReplyAuthor), Excerpt: n.Excerpt, CreateTime: n.CreateTime, ReadAt: n.ReadAt,
 		}
 	}

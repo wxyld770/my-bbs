@@ -8,15 +8,16 @@ import (
 )
 
 type ReplyNotificationItem struct {
-	ID             uint
-	PostID         uint
-	PostTitle      string
-	ReplyCommentID uint
-	AuthorID       uint
-	Excerpt        string
-	CreateTime     time.Time
-	ReadAt         *time.Time
-	ReplyAuthor    *model.User `gorm:"-"`
+	ID               uint
+	PostID           uint
+	PostTitle        string
+	ReplyCommentID   uint
+	ReplyToCommentID *uint
+	AuthorID         uint
+	Excerpt          string
+	CreateTime       time.Time
+	ReadAt           *time.Time
+	ReplyAuthor      *model.User `gorm:"-"`
 }
 
 type ReplyNotificationRepository interface {

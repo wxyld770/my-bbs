@@ -72,6 +72,14 @@ func TestReplyNotificationsDirectDeliveryAndReadState(t *testing.T) {
 		}
 		return uint(decodeResp(t, w)["data"].(map[string]any)["id"].(float64))
 	}
+	mark := func(token string, id uint, status int) {
+		t.Helper()
+		w := doJSON(t, r, http.MethodPut, fmt.Sprintf("/api/notifications/%d/read", id), token, nil)
+		if w.Code != status {
+			t.Fatalf("mark %d read: %d %s, want %d", id, w.Code, w.Body.String(), status)
+		}
+	}
+	publish(ownerToken, 0, "owner comments on own post")
 	parent := publish(readerToken, 0, "top level")
 	publish(readerToken, parent, "self-reply")
 	first := publish(writerToken, parent, "first")
@@ -79,10 +87,24 @@ func TestReplyNotificationsDirectDeliveryAndReadState(t *testing.T) {
 	second := publish(writerToken, parent, excerpt+"尾")
 	publish(ownerToken, first, "nested reply to writer")
 	assertUnread(t, r, writerToken, 1)
-	assertUnread(t, r, ownerToken, 0)
+	assertUnread(t, r, ownerToken, 1)
 	assertUnread(t, r, readerToken, 2)
+	ownerPage := inboxPage(t, r, ownerToken, "")
+	if len(ownerPage.List) != 1 {
+		t.Fatalf("post owner's inbox = %+v", ownerPage)
+	}
+	top := ownerPage.List[0]
+	if top.Kind != "post_comment" || top.PostID != post.ID || top.ReplyCommentID != parent ||
+		top.ReplyAuthor == nil || top.ReplyAuthor.ID != recipient.ID || top.Excerpt != "top level" {
+		t.Fatalf("unexpected top-level notification: %+v", top)
+	}
+	mark(ownerToken, top.ID, http.StatusOK)
+	assertUnread(t, r, ownerToken, 0)
 	if err := db.Delete(&model.Comment{}, parent).Error; err != nil {
 		t.Fatal(err)
+	}
+	if got := inboxPage(t, r, ownerToken, "").List; len(got) != 0 {
+		t.Fatalf("deleted comment remained in post owner's inbox: %+v", got)
 	}
 	if err := db.Model(&recipient).Update("status", model.UserStatusMuted).Error; err != nil {
 		t.Fatal(err)
@@ -92,20 +114,13 @@ func TestReplyNotificationsDirectDeliveryAndReadState(t *testing.T) {
 		t.Fatalf("first page = %+v", page)
 	}
 	n := page.List[0]
-	if n.ID == 0 || n.PostID != post.ID || n.PostTitle != post.Title || n.ReplyCommentID != second ||
+	if n.ID == 0 || n.Kind != "comment_reply" || n.PostID != post.ID || n.PostTitle != post.Title || n.ReplyCommentID != second ||
 		n.ReplyAuthor == nil || n.ReplyAuthor.Username != "writer" || n.Excerpt != excerpt || n.CreateTime.IsZero() || n.ReadAt != nil {
 		t.Fatalf("unexpected newest notification: %+v", n)
 	}
 	older := inboxPage(t, r, readerToken, fmt.Sprintf("?before=%d&pageSize=1", n.ID))
 	if len(older.List) != 1 || older.HasMore || older.List[0].ReplyCommentID != first {
 		t.Fatalf("older page = %+v", older)
-	}
-	mark := func(token string, id uint, status int) {
-		t.Helper()
-		w := doJSON(t, r, http.MethodPut, fmt.Sprintf("/api/notifications/%d/read", id), token, nil)
-		if w.Code != status {
-			t.Fatalf("mark %d read: %d %s, want %d", id, w.Code, w.Body.String(), status)
-		}
 	}
 	mark(writerToken, n.ID, http.StatusNotFound)
 	assertUnread(t, r, readerToken, 2)

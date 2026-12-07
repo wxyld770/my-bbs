@@ -87,7 +87,7 @@ my-bbs/
 - ✅ 评论（发表、逐层回复、引用跳转、作者删除、复制链接定位到上下文）
 - ✅ 点赞 / 取消点赞（幂等目标状态；返回 `liked` + `like_count`）
 - ✅ 用户留言（提交 / 查看自己的历史；管理员查看全部）
-- ✅ 站内回复通知：在「消息 → 回复我的」查看直接回复、未读数，点开定位到回复原文。禁言用户也可以阅读通知。
+- ✅ 在「消息 → 回复我的」查看谁评论了我的帖子、谁回复了我的评论。楼内回复只提醒被回复的评论作者，自己的操作不提醒自己。点开未读通知即可定位到对应评论，禁言用户也可以阅读通知。
 
 ### 工程能力
 - ✅ 统一响应 `{code,message,data}` + `bizerr`
@@ -442,8 +442,8 @@ Persist Redis 不可用时认证请求返回 503；旧版本签发的无 JTI Tok
 | POST | `/api/messages` | 是 | 向管理员提交留言；禁言账号也可用于申诉 |
 | GET | `/api/messages` | 是 | 分页查看当前用户自己的历史留言 |
 | GET | `/api/admin/messages` | 管理员 | 分页查看全部用户留言 |
-| GET | `/api/notifications/replies` | 是 | 当前用户收到的直接回复，按通知 ID 倒序。可传 `before` 和 `pageSize` |
-| GET | `/api/notifications/unread-count` | 是 | 仍可查看的未读回复数 |
+| GET | `/api/notifications/replies` | 是 | 当前用户收到的通知，按通知 ID 倒序。`kind` 为 `post_comment`（评论了我的帖子）或 `comment_reply`（回复了我的评论）。可传 `before` 和 `pageSize` |
+| GET | `/api/notifications/unread-count` | 是 | 仍可查看的未读评论和回复通知总数 |
 | PUT | `/api/notifications/:id/read` | 是 | 将自己的回复通知标为已读，支持重复调用 |
 | POST | `/api/user/posts` | 是 | 我的帖子（支持 `pageNo`/`pageSize`） |
 | GET | `/api/posts/:id/comments` | 否 | 评论列表（公开帖，分页） |

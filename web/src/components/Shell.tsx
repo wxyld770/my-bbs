@@ -13,7 +13,7 @@ export function Shell() {
   const inMessages = Boolean(useMatch('/messages/*'))
   const messageLink = (
     <Link className={`nav-link message-nav-link${inMessages ? ' active' : ''}`} to="/messages/replies" aria-current={inMessages ? 'location' : undefined}
-      aria-label={unreadCount > 0 ? `消息，${unreadCount} 条未读回复` : '消息'}>
+      aria-label={unreadCount > 0 ? `消息，${unreadCount} 条未读通知` : '消息'}>
       <MessageSquareText size={16} aria-hidden="true" />
       消息
       {unreadCount > 0 && <span className="unread-badge" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>}

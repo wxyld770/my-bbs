@@ -23,7 +23,7 @@ export function ReplyNotificationsPage() {
       <div className="page-wrap">
         <div className="empty-state">
           <div className="empty-state__icon"><LogIn size={23} aria-hidden="true" /></div>
-          <h2>登录后查看回复</h2>
+          <h2>登录后查看评论和回复</h2>
           <button className="button button--dark" type="button" onClick={() => openAuth('login')}>去登录</button>
         </div>
       </div>
@@ -99,18 +99,18 @@ function ReplyInbox({ token, ownerId }: { token: string; ownerId: number }) {
             )}
           </>
         ) : loading ? (
-          <div className="message-list" aria-label="正在加载回复"><div className="skeleton-card" /></div>
+          <div className="message-list" aria-label="正在加载通知"><div className="skeleton-card" /></div>
         ) : error ? (
           <div className="error-state">
-            <h2>暂时无法加载回复</h2>
+            <h2>暂时无法加载通知</h2>
             <p role="alert">{error}</p>
             <button className="button button--soft" type="button" onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" />重新加载</button>
           </div>
         ) : (
           <div className="empty-state">
             <div className="empty-state__icon"><Inbox size={23} aria-hidden="true" /></div>
-            <h2>还没有人回复你</h2>
-            <p>有人直接回复你的评论时，会在这里提醒你。</p>
+            <h2>还没有收到评论或回复</h2>
+            <p>有人评论你的帖子或回复你的评论时，会在这里提醒你。</p>
           </div>
         )}
       </section>
@@ -129,7 +129,10 @@ function ReplyCard({ row, ownerId }: { row: ReplyNotification; ownerId: number }
       <div className="message-card__header">
         <div className="message-card__author">
           <Avatar user={row.reply_author} size="sm" />
-          <strong>{getDisplayName(row.reply_author)}</strong>
+          <span>
+            <strong>{getDisplayName(row.reply_author)}</strong>
+            <small>{row.kind === 'post_comment' ? '评论了你的帖子' : '回复了你的评论'}</small>
+          </span>
         </div>
         <div className="reply-card__status">
           {unread && <span className="reply-card__unread">未读</span>}

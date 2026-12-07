@@ -137,6 +137,7 @@ export interface SiteMessage {
 
 export interface ReplyNotification {
   id: number
+  kind?: 'post_comment' | 'comment_reply'
   post_id: number
   post_title: string
   reply_comment_id: number

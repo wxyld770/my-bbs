@@ -25,14 +25,14 @@ func (r *CommentRepository) Create(ctx context.Context, comment *model.Comment) 
 		// change must either complete before validation or wait for the insert.
 		lock := clause.Locking{Strength: "SHARE"}
 		var post model.Post
-		err := tx.Clauses(lock).Select("id").Where("id = ? AND visible = ?", comment.PostID, model.VisiblePublic).Take(&post).Error
+		err := tx.Clauses(lock).Select("id", "user_id").Where("id = ? AND visible = ?", comment.PostID, model.VisiblePublic).Take(&post).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return repository.ErrPublicPostNotFound
 		}
 		if err != nil {
 			return err
 		}
-		var recipientID uint
+		recipientID := post.UserID
 		if comment.ReplyToCommentID != nil {
 			var parent model.Comment
 			err := replyTargets(tx, comment.PostID).Clauses(lock).Where("id = ?", *comment.ReplyToCommentID).Take(&parent).Error

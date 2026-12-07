@@ -33,7 +33,7 @@ func (r *ReplyNotificationRepository) ListReplies(ctx context.Context, recipient
 		query = query.Where("n.id < ?", before)
 	}
 	var items []repository.ReplyNotificationItem
-	err := query.Select("n.id, n.post_id, p.title AS post_title, n.reply_comment_id, c.user_id AS author_id, SUBSTR(c.content, 1, 80) AS excerpt, n.create_time, n.read_at").
+	err := query.Select("n.id, n.post_id, p.title AS post_title, n.reply_comment_id, c.reply_to_comment_id, c.user_id AS author_id, SUBSTR(c.content, 1, 80) AS excerpt, n.create_time, n.read_at").
 		Order("n.id DESC").Limit(limit).Scan(&items).Error
 	return items, translateError(err)
 }
