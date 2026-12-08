@@ -1,0 +1,66 @@
+internal/middleware/rate_limit.go
+  s_29fb7e93143e72::t_3f6a1d89c04d56 146
+tests/api/api_test.go
+  s_29fb7e93143e72::t_92bec27e8ca047 171-176
+tests/service/user_service_port_test.go
+  s_29fb7e93143e72::t_d35cd2bde0a900 5,92-94,168
+internal/repository/gormrepo/invitation_repo.go
+  s_29fb7e93143e72::t_d35cd2bde0a900 55-64,66-69,71-81
+开发流程.md
+  s_29fb7e93143e72::t_eaf920f7b98f89 16-17,28,148
+tests/service/user_service_test.go
+  s_29fb7e93143e72::t_d35cd2bde0a900 171
+web/src/types.ts
+  s_29fb7e93143e72::t_1302725a104c43 261
+web/src/components/AccountEmail.tsx
+  s_29fb7e93143e72::t_1302725a104c43 17,70
+tests/handler/httprequest/bind_test.go
+  s_29fb7e93143e72::t_d35cd2bde0a900 21
+internal/emailverify/provider.go
+  s_29fb7e93143e72::t_b536744717596c 50,55-56
+internal/emailverify/service.go
+  s_29fb7e93143e72::t_b536744717596c 93
+config/.env.example
+  s_29fb7e93143e72::t_eaf920f7b98f89 12
+web/src/components/EmailVerificationFields.tsx
+  s_29fb7e93143e72::t_1302725a104c43 7,21,66
+tests/api/invitation_registration_test.go
+  s_29fb7e93143e72::t_92bec27e8ca047 45,47,90-94,128,130,233-237
+internal/service/user_service.go
+  s_29fb7e93143e72::t_fa4d192f82b24c 85-132
+internal/emailverify/provider_test.go
+  s_29fb7e93143e72::t_b536744717596c 52
+tests/api/admin_post_test.go
+  s_29fb7e93143e72::t_92bec27e8ca047 28
+  s_29fb7e93143e72::t_4e2bbd21ed35db 26,30-31,33-36
+internal/emailverify/service_test.go
+  s_29fb7e93143e72::t_b536744717596c 72,186
+readme.md
+  s_29fb7e93143e72::t_510aaf7e02f240 1,3,5,7,9-11,13,15-20,22,24,26-32,34,37-38,41,44-48
+web/src/components/AuthDialog.tsx
+  s_29fb7e93143e72::t_1302725a104c43 67-70,161
+tests/service/input_validation_test.go
+  s_29fb7e93143e72::t_d35cd2bde0a900 23,30
+web/tests/email-verification.test.tsx
+  s_29fb7e93143e72::t_3f4b6d4cec0ce9 29,39,42,44,47-66,76-77,80,82-83,86-89,91,99,102,104-109,111,113-114,116-118,122
+tests/api/email_binding_test.go
+  s_29fb7e93143e72::t_0e19dbdb812e82 13,73-75,77,105,109-119,121-122,124-127,129-131,134-163,167,177-179,188-192,195-196,198-199
+internal/service/account_email.go
+  s_29fb7e93143e72::t_d5a0861f68272a 90-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "9cd8e75cec8a78dc98ca16bd9ebb3e4b71e6419b",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
