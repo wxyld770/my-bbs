@@ -1,6 +1,7 @@
 import { ArrowRight, CalendarDays, KeyRound, LockKeyhole, LogIn, LogOut, PenLine, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Avatar } from '../components/Avatar'
+import { AccountEmail } from '../components/AccountEmail'
 import { ChangePasswordDialog } from '../components/ChangePasswordDialog'
 import { InvitationDialog } from '../components/InvitationDialog'
 import { PostCard } from '../components/PostCard'
@@ -317,7 +318,7 @@ export function MePage() {
         {isReadOnly && (
           <div className="read-only-notice read-only-notice--page" role="status">
             <LockKeyhole size={19} aria-hidden="true" />
-            <span><strong>当前为只读模式。</strong> 账号已被禁言，仍可登录、浏览、查询内容、修改密码和提交留言申诉，但不能发布、编辑、评论、点赞、修改资料或生成邀请码。</span>
+            <span><strong>当前为只读模式。</strong> 账号已被禁言，仍可登录、浏览、查询内容、修改密码、绑定邮箱和提交留言申诉，但不能发布、编辑、评论、点赞、修改资料或生成邀请码。</span>
           </div>
         )}
         <section className="profile-card" aria-labelledby="profile-name">
@@ -440,6 +441,8 @@ export function MePage() {
               </div>
             </form>
             <div className="form-card__divider" aria-hidden="true" />
+            <h2>账号安全</h2>
+            {token && <AccountEmail key={sessionIdentity} token={token} />}
             <div className="form-actions">
               <button
                 className="button button--soft button--wide"

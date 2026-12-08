@@ -52,31 +52,35 @@ func (r *InvitationRepository) RegisterUserWithInvitation(
 	code string,
 ) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		usedAt := time.Now()
-		claim := tx.Model(&model.Invitation{}).
-			Where("code = ? AND used_by IS NULL AND used_at IS NULL", code).
-			Update("used_at", usedAt)
-		if claim.Error != nil {
-			return translateError(claim.Error)
-		}
-		if claim.RowsAffected != 1 {
-			return repository.ErrInvitationUnavailable
-		}
-
-		user.InviteCode = &code
-		if err := tx.Create(user).Error; err != nil {
-			return translateError(err)
-		}
-
-		consume := tx.Model(&model.Invitation{}).
-			Where("code = ? AND used_by IS NULL", code).
-			Update("used_by", user.ID)
-		if consume.Error != nil {
-			return translateError(consume.Error)
-		}
-		if consume.RowsAffected != 1 {
-			return repository.ErrInvitationUnavailable
-		}
-		return nil
+		return claimInvitationAndCreate(tx, user, code)
 	})
+}
+
+func claimInvitationAndCreate(tx *gorm.DB, user *model.User, code string) error {
+	usedAt := time.Now()
+	claim := tx.Model(&model.Invitation{}).
+		Where("code = ? AND used_by IS NULL AND used_at IS NULL", code).
+		Update("used_at", usedAt)
+	if claim.Error != nil {
+		return translateError(claim.Error)
+	}
+	if claim.RowsAffected != 1 {
+		return repository.ErrInvitationUnavailable
+	}
+
+	user.InviteCode = &code
+	if err := tx.Create(user).Error; err != nil {
+		return translateError(err)
+	}
+
+	consume := tx.Model(&model.Invitation{}).
+		Where("code = ? AND used_by IS NULL", code).
+		Update("used_by", user.ID)
+	if consume.Error != nil {
+		return translateError(consume.Error)
+	}
+	if consume.RowsAffected != 1 {
+		return repository.ErrInvitationUnavailable
+	}
+	return nil
 }

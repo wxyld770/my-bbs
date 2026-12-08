@@ -69,6 +69,8 @@ var (
 	ErrTokenFormat                    = New(http.StatusUnauthorized, 40104, "认证令牌格式错误，请使用 Bearer <token>")
 	ErrLoginFailed                    = New(http.StatusUnauthorized, 40105, "用户名或密码错误")
 	ErrUsernameExists                 = New(http.StatusConflict, 40901, "用户名已存在")
+	ErrEmailUnavailable               = New(http.StatusConflict, 40905, "该邮箱无法用于绑定")
+	ErrEmailAlreadyBound              = New(http.StatusConflict, 40906, "当前账号已绑定邮箱")
 	ErrPrivatePostCannotPin           = New(http.StatusConflict, 40903, "私密帖子不能置顶")
 	ErrUserNotFound                   = New(http.StatusNotFound, 40401, "用户不存在")
 	ErrUserMuted                      = New(http.StatusForbidden, 40303, "账号已被禁言")

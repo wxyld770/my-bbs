@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"my-bbs/internal/emailverify"
 	"my-bbs/internal/logger"
 	"my-bbs/internal/model"
 
@@ -77,7 +78,12 @@ func AutoMigrate(db *gorm.DB) error {
 		&model.Comment{},
 		&model.ReplyNotification{},
 		&model.PostLike{},
+		&emailverify.Budget{},
+		&emailverify.Delivery{},
 	); err != nil {
+		return err
+	}
+	if err := db.Where("id = ?", 1).FirstOrCreate(&emailverify.Budget{ID: 1}).Error; err != nil {
 		return err
 	}
 	// The index includes BaseModel fields but belongs only to comments.

@@ -42,10 +42,10 @@ func TestAPI_InvitationRegistrationLifecycle(t *testing.T) {
 	}
 
 	t.Run("invalid invitation does not reveal an existing username", func(t *testing.T) {
-		w := doJSON(t, r, http.MethodPost, "/api/register", "", map[string]string{
+		w := doJSON(t, r, http.MethodPost, "/api/register/email-code", "", map[string]string{
 			"username":    "admin",
-			"password":    "password1",
-			"nickname":    "Duplicate",
+			"email":       "duplicate@example.com",
+			"request_id":  "duplicate_existing_01",
 			"invite_code": "NOPE00",
 		})
 		if w.Code != http.StatusBadRequest {
@@ -88,12 +88,7 @@ func TestAPI_InvitationRegistrationLifecycle(t *testing.T) {
 		}
 	})
 
-	registerResponse := doJSON(t, r, http.MethodPost, "/api/register", "", map[string]string{
-		"username":    "inviteduser",
-		"password":    "password1",
-		"nickname":    "Invited",
-		"invite_code": code,
-	})
+	registerResponse := doJSON(t, r, http.MethodPost, "/api/register", "", registrationPayload(t, r, "inviteduser", "password1", "Invited", code))
 	if registerResponse.Code != http.StatusOK {
 		t.Fatalf("register status=%d body=%s", registerResponse.Code, registerResponse.Body.String())
 	}
@@ -127,10 +122,10 @@ func TestAPI_InvitationRegistrationLifecycle(t *testing.T) {
 	}
 
 	t.Run("a consumed code cannot register another user", func(t *testing.T) {
-		w := doJSON(t, r, http.MethodPost, "/api/register", "", map[string]string{
+		w := doJSON(t, r, http.MethodPost, "/api/register/email-code", "", map[string]string{
 			"username":    "reuseattempt",
-			"password":    "password1",
-			"nickname":    "Reuse",
+			"email":       "reuse@example.com",
+			"request_id":  "already_consumed_01",
 			"invite_code": code,
 		})
 		if w.Code != bizerr.ErrInvitationUnavailable.HTTPStatus {
@@ -230,15 +225,11 @@ func TestAPI_InvitationCodeIsSingleUseUnderConcurrentRegistration(t *testing.T) 
 	results := make(chan int, attempts)
 	var wg sync.WaitGroup
 	for i := 0; i < attempts; i++ {
+		input := registrationPayload(t, r, fmt.Sprintf("concurrent%d", i), "password1", "Concurrent", code)
 		wg.Add(1)
-		go func(index int) {
+		go func() {
 			defer wg.Done()
-			payload, err := json.Marshal(map[string]string{
-				"username":    fmt.Sprintf("concurrent%d", index),
-				"password":    "password1",
-				"nickname":    "Concurrent",
-				"invite_code": code,
-			})
+			payload, err := json.Marshal(input)
 			if err != nil {
 				results <- 0
 				return
@@ -249,7 +240,7 @@ func TestAPI_InvitationCodeIsSingleUseUnderConcurrentRegistration(t *testing.T) 
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, req)
 			results <- w.Code
-		}(i)
+		}()
 	}
 	close(start)
 	wg.Wait()

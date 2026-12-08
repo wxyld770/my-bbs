@@ -13,6 +13,8 @@ import (
 )
 
 type Config struct {
+	MailSender                string
+	MailVerificationKey       string
 	DBDSN                     string
 	DBAutoMigrate             bool
 	DBMaxOpenConns            int
@@ -64,6 +66,8 @@ func Load() *Config {
 	legacyRedisPass := getEnv("REDIS_PASS", "")
 
 	return &Config{
+		MailSender:                strings.TrimSpace(os.Getenv("MAIL_SENDER")),
+		MailVerificationKey:       os.Getenv("MAIL_VERIFICATION_KEY"),
 		DBDSN:                     getEnv("DB_DSN", ""),
 		DBAutoMigrate:             getEnvBool("DB_AUTO_MIGRATE", !strings.EqualFold(strings.TrimSpace(appMode), "release")),
 		DBMaxOpenConns:            getEnvInt("DB_MAX_OPEN_CONNS", 25),
@@ -116,6 +120,9 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.JWTSecret) == "" {
 		return fmt.Errorf("缺少必要配置 JWT_SECRET")
+	}
+	if c.MailSender != "" && len(c.MailVerificationKey) < 32 {
+		return fmt.Errorf("启用邮件时 MAIL_VERIFICATION_KEY 至少需要 32 字节")
 	}
 	persistAddr := strings.TrimSpace(c.RedisPersistAddr)
 	lruAddr := strings.TrimSpace(c.RedisLRUAddr)

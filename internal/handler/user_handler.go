@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"errors"
 	"strconv"
 
+	"my-bbs/internal/emailverify"
 	httpreq "my-bbs/internal/handler/httprequest"
 	httpresp "my-bbs/internal/handler/httpresponse"
 	"my-bbs/internal/middleware"
@@ -35,12 +37,71 @@ func (h *UserHandler) Register(c *gin.Context) {
 		req.Password,
 		req.Nickname,
 		req.InviteCode,
+		service.EmailProof{Email: req.Email, VerificationID: req.VerificationID, Code: req.EmailCode},
 	); err != nil {
 		response.ReportError(c, err)
 		return
 	}
 
 	response.OKMsg(c, "注册成功")
+}
+
+func (h *UserHandler) SendRegistrationCode(c *gin.Context) {
+	var req httpreq.RegisterEmailCodeRequest
+	if err := httpreq.BindJSON(c, &req); err != nil {
+		response.ReportError(c, err)
+		return
+	}
+	receipt, err := h.userService.SendRegistrationCode(c.Request.Context(), req.Username, req.InviteCode, req.Email, req.RequestID, c.ClientIP())
+	writeVerificationReceipt(c, receipt, err)
+}
+
+func (h *UserHandler) SendBindingCode(c *gin.Context) {
+	user, ok := middleware.GetAuthenticatedUser(c)
+	if !ok {
+		response.ReportError(c, bizerr.ErrUnauthorized)
+		return
+	}
+	var req httpreq.BindEmailCodeRequest
+	if err := httpreq.BindJSON(c, &req); err != nil {
+		response.ReportError(c, err)
+		return
+	}
+	receipt, err := h.userService.SendBindingCode(c.Request.Context(), user.ID, user.SessionVersion, req.CurrentPassword, req.Email, req.RequestID, c.ClientIP())
+	writeVerificationReceipt(c, receipt, err)
+}
+
+func writeVerificationReceipt(c *gin.Context, receipt emailverify.Receipt, err error) {
+	c.Header("Cache-Control", "no-store")
+	if err != nil {
+		var limited *emailverify.RetryError
+		if errors.As(err, &limited) && limited.Seconds > 0 {
+			c.Header("Retry-After", strconv.Itoa(limited.Seconds))
+		}
+		response.ReportError(c, err)
+		return
+	}
+	response.OK(c, receipt)
+}
+
+func (h *UserHandler) BindEmail(c *gin.Context) {
+	user, ok := middleware.GetAuthenticatedUser(c)
+	if !ok {
+		response.ReportError(c, bizerr.ErrUnauthorized)
+		return
+	}
+	var req httpreq.EmailProof
+	if err := httpreq.BindJSON(c, &req); err != nil {
+		response.ReportError(c, err)
+		return
+	}
+	if err := h.userService.BindEmail(c.Request.Context(), user.ID, user.SessionVersion, service.EmailProof{
+		Email: req.Email, VerificationID: req.VerificationID, Code: req.EmailCode,
+	}); err != nil {
+		response.ReportError(c, err)
+		return
+	}
+	response.OKMsg(c, "邮箱已绑定")
 }
 
 // GenerateInvitation 创建一个新的单次使用邀请码。

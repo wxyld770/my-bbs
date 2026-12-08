@@ -118,5 +118,37 @@ CREATE TABLE IF NOT EXISTS `reply_notifications` (
   KEY `idx_reply_notifications_unread` (`recipient_id`, `read_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `email` VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NULL;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `email_verified_at` DATETIME(3) NULL;
+ALTER TABLE `users` ADD UNIQUE INDEX IF NOT EXISTS `uk_users_email` (`email`);
+
+-- No allocation is made by a release. The operator provisions the singleton
+-- after reconciling the DirectMail account's remaining free quota.
+CREATE TABLE IF NOT EXISTS `email_send_budgets` (
+  `id` TINYINT UNSIGNED NOT NULL,
+  `total_remaining` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `budget_date` CHAR(10) NOT NULL DEFAULT '',
+  `daily_limit` INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;
+
+CREATE TABLE IF NOT EXISTS `email_deliveries` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `request_id` VARCHAR(64) NOT NULL,
+  `flow_key` CHAR(64) NOT NULL,
+  `email_key` CHAR(64) NOT NULL,
+  `ip_key` CHAR(64) NOT NULL,
+  `state` VARCHAR(12) NOT NULL,
+  `provider_id` VARCHAR(128) NOT NULL DEFAULT '',
+  `created_at` DATETIME(3) NOT NULL,
+  `consumed_at` DATETIME(3) NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `idx_email_deliveries_request_id` (`request_id`),
+  KEY `idx_delivery_flow` (`flow_key`, `state`, `id`),
+  KEY `idx_delivery_email` (`email_key`, `created_at`),
+  KEY `idx_delivery_ip` (`ip_key`, `created_at`),
+  KEY `idx_delivery_day` (`created_at`, `state`)
+) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;
+
 -- end check
 SELECT 'FULL_DDL_OK' AS status;

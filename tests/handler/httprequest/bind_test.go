@@ -18,7 +18,10 @@ func TestBindJSONSuccess(t *testing.T) {
 		"username":"alice",
 		"password":"secret12",
 		"nickname":"Alice",
-		"invite_code":"A1B2C3"
+		"invite_code":"A1B2C3",
+		"email":"alice@example.com",
+		"verification_id":"example-receipt-01",
+		"email_code":"012345"
 	}`, &req)
 	if err != nil {
 		t.Fatalf("BindJSON() error = %v", err)

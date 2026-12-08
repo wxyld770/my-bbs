@@ -23,10 +23,10 @@ func TestAPI_ConfiguredAdminUsesExistingAccountAndUsernameRemainsUnique(t *testi
 	adminToken := loginAdminTestUser(t, r, adminTestUsername, "password1")
 	assertAdminIdentityResponse(t, r, adminToken, true)
 
-	w := doJSON(t, r, http.MethodPost, "/api/register", "", map[string]string{
+	w := doJSON(t, r, http.MethodPost, "/api/register/email-code", "", map[string]string{
 		"username":    adminTestUsername,
-		"password":    "password1",
-		"nickname":    "duplicate admin",
+		"email":       "admin@example.com",
+		"request_id":  "duplicate_admin_01",
 		"invite_code": generateAPIInvitation(t, r, adminToken),
 	})
 	assertAdminBizError(t, w, bizerr.ErrUsernameExists)

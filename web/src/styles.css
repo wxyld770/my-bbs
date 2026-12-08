@@ -1496,6 +1496,13 @@ button.stat-pill {
   margin-top: 1rem;
 }
 
+.email-code-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .field label {
   display: flex;
   align-items: center;

@@ -5,6 +5,26 @@ type RegisterRequest struct {
 	Password   string `json:"password" binding:"required,min=6,max=64"`
 	Nickname   string `json:"nickname" binding:"max=64"`
 	InviteCode string `json:"invite_code" binding:"required"`
+	EmailProof
+}
+
+type EmailProof struct {
+	Email          string `json:"email" binding:"required,max=254"`
+	VerificationID string `json:"verification_id" binding:"required,max=64"`
+	EmailCode      string `json:"email_code" binding:"required,len=6,numeric"`
+}
+
+type RegisterEmailCodeRequest struct {
+	Username   string `json:"username" binding:"required,min=3,max=64"`
+	InviteCode string `json:"invite_code" binding:"required"`
+	Email      string `json:"email" binding:"required,max=254"`
+	RequestID  string `json:"request_id" binding:"required,min=16,max=64"`
+}
+
+type BindEmailCodeRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required,max=72"`
+	Email           string `json:"email" binding:"required,max=254"`
+	RequestID       string `json:"request_id" binding:"required,min=16,max=64"`
 }
 
 type LoginRequest struct {

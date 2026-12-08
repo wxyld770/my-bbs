@@ -296,6 +296,24 @@ Key 的 TTL 到期属于业务语义上的过期，不属于内存压力淘汰�
 若表仍是旧字段（`created_at` 等），开发环境可删表后重启重建；生产环境必须使用
 经过备份和演练的一次性迁移，不能把字段重命名混入每次发布都会执行的脚本。
 
+### 邮箱注册和首次绑定
+
+注册需要可用邀请码和五分钟邮箱验证码。老账号可继续登录，在「我的 → 账号安全」输入当前密码后补绑。注册与补绑共用邮件额度。
+
+生产启用前需要同时配置发信身份和预算。缺少任一项时，新用户无法完成注册，已有账号仍可登录。
+
+1. 为服务进程配置 `MAIL_SENDER=noreply@mail.5iyeji.xyz` 及独立随机的 `MAIL_VERIFICATION_KEY`（至少 32 字节，各实例相同，重启时保留）。该密钥用于验证码和限流标识的 HMAC；轮换会使有效验证码和原有邮箱/IP 的限流标识发生变化。
+2. 给 ECS 实例绑定允许 `dm:SingleSendMail` 的 RAM 角色，或通过服务端的 `ALIBABA_CLOUD_ACCESS_KEY_ID`、`ALIBABA_CLOUD_ACCESS_KEY_SECRET` 使用专用 RAM 身份。Go SDK 使用默认凭据链，固定连接新加坡地域。凭据只放在服务器环境中。
+3. 在阿里云核对当日及累计剩余免费额度，扣除计划人工测试和其他应用的份额，再分配论坛可以独占的额度。以下为首次分配的 SQL 模板，请将占位符替换为实际数值。
+
+   ```sql
+   INSERT INTO email_send_budgets (id, total_remaining, budget_date, daily_limit)
+   VALUES (1, <论坛可用的累计余额>, '<北京时间 YYYY-MM-DD>', <首日可用额度，最多100>);
+   ```
+
+   开发环境自动迁移会先建一条零余额记录；已有记录通过 UPDATE 调整。重新对账时先暂停发信，等待在途请求结束并核实服务商受理结果。`daily_limit` 为对账日总上限，包含论坛当日已占用的封数。后续按北京时间每日最多 100 封，累计余额不自动补充。超时且结果未知会保留占用，明确拒收才返还预算。
+4. 配置生效后，通过老账号「账号安全」向自有邮箱发送验证码，并在五分钟内完成绑定。这一步消耗真实发信额度。
+
 ### 数据库结构发布
 
 `scripts/full_ddl.sql` 同时包含完整建表语句和已知的增量补齐语句，并设计为可在
@@ -417,10 +435,13 @@ Persist Redis 不可用时认证请求返回 503；旧版本签发的无 JTI Tok
 |---|---|---|---|
 | GET | `/livez` | 否 | 进程存活检查，不访问外部依赖 |
 | GET | `/readyz` | 仅本机 | 服务就绪检查，限定时间内检查 MySQL 和 Persist Redis；公网统一隐藏为 404 |
-| POST | `/api/register` | 否 | 使用 6 位邀请码注册 |
+| POST | `/api/register/email-code` | 否 | 校验用户名、邀请码和邮箱，申请注册验证码 |
+| POST | `/api/register` | 否 | 使用邀请码、验证编号及邮箱验证码完成注册 |
 | POST | `/api/login` | 否 | 登录，返回带独立 JTI 的 Token |
 | POST | `/api/logout` | 是 | 立即撤销当前 Token |
 | POST | `/api/user/password` | 是 | 使用原密码修改自己的密码；禁言账号也可使用，成功后全部既有 JWT 失效 |
+| POST | `/api/user/email/code` | 是 | 用当前密码申请首次绑定邮箱的验证码 |
+| POST | `/api/user/email/bind` | 是 | 用验证编号和邮箱验证码完成绑定 |
 | POST | `/api/invitations` | 是 | 注册满 7 天或曾成功发布过帖子后，生成一个单次使用邀请码；帖子后续转私密或删除不收回资格 |
 | GET | `/api/user/me` | 是 | 当前登录用户资料 |
 | POST | `/api/user/profile` | 是 | 修改昵称/介绍 |
