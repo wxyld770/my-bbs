@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"my-bbs/internal/emailverify"
+	"my-bbs/internal/model"
 	"my-bbs/pkg/bcrypt"
 	"my-bbs/pkg/bizerr"
 )
@@ -16,6 +17,7 @@ type AccountEmailVerification interface {
 	EmailAvailable(context.Context, string) (bool, error)
 	Send(context.Context, emailverify.Flow, string, string) (emailverify.Receipt, error)
 	BindVerified(context.Context, emailverify.Flow, string, string, uint, uint64) error
+	RecoverPassword(context.Context, emailverify.Flow, string, uint, uint64, func() (string, error)) error
 }
 
 func (s *UserService) UseEmailVerification(email AccountEmailVerification) {
@@ -61,7 +63,11 @@ func bindingFlow(id uint, version uint64, rawEmail string) (emailverify.Flow, er
 	if err != nil {
 		return emailverify.Flow{}, err
 	}
-	return emailverify.Flow{Purpose: "bind", Subject: fmt.Sprintf("%d:%d", id, version), Email: email}, nil
+	return accountEmailFlow("bind", id, version, email), nil
+}
+
+func accountEmailFlow(purpose string, id uint, version uint64, email string) emailverify.Flow {
+	return emailverify.Flow{Purpose: purpose, Subject: fmt.Sprintf("%d:%d", id, version), Email: email}
 }
 
 var errMailUnavailable = bizerr.ErrServiceUnavailable.WithMessage("邮箱验证服务暂不可用，请稍后再试")
@@ -106,4 +112,73 @@ func (s *UserService) BindEmail(ctx context.Context, id uint, version uint64, pr
 		return errMailUnavailable
 	}
 	return s.email.BindVerified(ctx, flow, proof.VerificationID, proof.Code, id, version)
+}
+
+func NormalizeRecoveryIdentity(username, email string) (string, string, error) {
+	username = strings.TrimSpace(username)
+	if err := validateRuneLength(username, "用户名", 3, 64); err != nil {
+		return "", "", err
+	}
+	address, err := normalizeEmail(email)
+	return username, address, err
+}
+
+func (s *UserService) recoveryAccount(ctx context.Context, username, email string) (*model.User, error) {
+	username, address, err := NormalizeRecoveryIdentity(username, email)
+	if err != nil {
+		return nil, err
+	}
+	user, err := s.userRepo.FindUserByUsername(ctx, username)
+	if err != nil || user == nil {
+		return nil, err
+	}
+	if user.Email == nil || user.EmailVerifiedAt == nil || *user.Email != address {
+		return nil, nil
+	}
+	return user, nil
+}
+
+// SendRecoveryCode runs after admission of the anonymous request. Only a verified
+// address loaded from the account can become a recipient.
+func (s *UserService) SendRecoveryCode(ctx context.Context, username, email, requestID, ip string) error {
+	user, err := s.recoveryAccount(ctx, username, email)
+	if err != nil || user == nil {
+		return err
+	}
+	return s.sendRecovery(ctx, user, requestID, ip)
+}
+
+func (s *UserService) sendRecovery(ctx context.Context, user *model.User, requestID, ip string) error {
+	if user.Email == nil || user.EmailVerifiedAt == nil {
+		return nil
+	}
+	if s.email == nil {
+		return errMailUnavailable
+	}
+	flow := accountEmailFlow("recover", user.ID, user.SessionVersion, *user.Email)
+	_, err := s.email.Send(ctx, flow, requestID, ip)
+	return err
+}
+
+func (s *UserService) ConfirmRecovery(ctx context.Context, username, email, code, newPassword string) error {
+	if err := validatePassword(newPassword); err != nil {
+		return err
+	}
+	if s.email == nil {
+		return errMailUnavailable
+	}
+	user, err := s.recoveryAccount(ctx, username, email)
+	if err != nil {
+		return err
+	}
+	if user == nil {
+		return emailverify.ErrInvalidCode
+	}
+	flow := accountEmailFlow("recover", user.ID, user.SessionVersion, *user.Email)
+	return s.email.RecoverPassword(ctx, flow, code, user.ID, user.SessionVersion, func() (string, error) {
+		if bcrypt.CheckPassword(newPassword, user.Password) {
+			return "", bizerr.ErrNewPasswordSameAsCurrent
+		}
+		return bcrypt.HashPassword(newPassword)
+	})
 }

@@ -215,6 +215,7 @@ func main() {
 	}
 
 	// 9. 释放资源：Redis → 数据库 → 日志（日志在 defer 中最后关闭）
+	userMod.Handler.CloseRecovery()
 	if err := redisStores.Close(); err != nil {
 		logger.Error("双 Redis 连接关闭异常: %v", err)
 	} else {

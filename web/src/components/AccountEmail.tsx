@@ -67,7 +67,7 @@ export function AccountEmail({ token }: { token: string }) {
 
   return (
     <>
-      <p>未绑定邮箱（可选）。邮箱找回密码功能上线后，仅已绑定的邮箱可用于找回密码。</p>
+      <p>未绑定邮箱（可选）。绑定后，忘记密码时可以通过邮箱找回。</p>
       {open ? (
         <form onSubmit={bind}>
           <div className="field">

@@ -73,9 +73,11 @@ func setupTestRouterWithAdminUsers(t *testing.T, usernames ...string) (*mailTest
 		t.Fatalf("validate configured admins before router startup: %v", err)
 	}
 
+	userModule := user.InitializeWithEmailVerification(db, redisClient, adminUsers, verifier, nil)
+	t.Cleanup(userModule.Handler.CloseRecovery)
 	deps := router.RouterDeps{
 		Modules: []router.RouteRegister{
-			user.InitializeWithEmailVerification(db, redisClient, adminUsers, verifier, nil),
+			userModule,
 			post.Initialize(db, redisClient, adminUsers),
 			comment.Initialize(db, redisClient),
 			like.Initialize(db, redisClient),

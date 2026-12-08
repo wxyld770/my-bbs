@@ -12,6 +12,7 @@ import (
 	"my-bbs/internal/authorization"
 	"my-bbs/internal/authsession"
 	"my-bbs/internal/cache"
+	"my-bbs/internal/logger"
 	"my-bbs/internal/model"
 	"my-bbs/internal/repository"
 	"my-bbs/pkg/bcrypt"
@@ -447,9 +448,9 @@ func (s *UserService) SetUserStatus(ctx context.Context, actorID, targetID uint,
 	return nil
 }
 
-// ResetUserPassword 允许活动状态的配置管理员把普通用户密码重置为该用户的用户名。
-// 配置管理员账号不允许通过此人工找回入口重置，避免公开管理员名成为可预测凭据。
-func (s *UserService) ResetUserPassword(ctx context.Context, actorID, targetID uint) error {
+// ResetUserPassword lets an active administrator request recovery mail for a
+// non-administrator. Only the recipient can change the password and sessions.
+func (s *UserService) ResetUserPassword(ctx context.Context, actorID, targetID uint, ip string) error {
 	if actorID == 0 {
 		return bizerr.ErrUnauthorized
 	}
@@ -478,28 +479,13 @@ func (s *UserService) ResetUserPassword(ctx context.Context, actorID, targetID u
 	if authorization.IsAdmin(s.admins, target.Username) {
 		return bizerr.ErrAdminCannotManageAdmin
 	}
-	if target.Username == "" {
-		return bizerr.ErrConflict.WithMessage("用户名为空，无法重置为用户名密码")
-	}
-	// bcrypt 拒绝超过 72 字节的输入。用户名按字符数校验，合法的多字节
-	// 用户名仍可能超过该上限；这里显式拒绝，不能静默截断或生成不可登录密码。
-	if len(target.Username) > 72 {
-		return bizerr.ErrConflict.WithMessage("用户名超过密码重置支持的72字节限制")
-	}
-
-	hashed, err := bcrypt.HashPassword(target.Username)
-	if err != nil {
-		return err
-	}
-	if err := s.userRepo.UpdatePasswordHash(ctx, targetID, target.SessionVersion, hashed); err != nil {
-		switch {
-		case errors.Is(err, repository.ErrNotFound):
-			return bizerr.ErrUserNotFound
-		case errors.Is(err, repository.ErrPasswordUpdateConflict):
-			return bizerr.ErrConflict.WithMessage("密码已被其他操作修改，请重试")
-		default:
-			return err
+	requestID := cryptorand.Text()
+	if err := s.sendRecovery(ctx, target, requestID, ip); err != nil {
+		code := bizerr.ErrInternal.Code
+		if business, ok := bizerr.As(err); ok {
+			code = business.Code
 		}
+		logger.Warn("admin recovery delivery incomplete | delivery_id=%s | code=%d", requestID, code)
 	}
 	return nil
 }

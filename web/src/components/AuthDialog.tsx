@@ -3,6 +3,7 @@ import { Sparkles, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useUI, type AuthMode } from '../context/UIContext'
 import { getErrorMessage } from '../lib/errors'
+import { PasswordRecoveryForm } from './PasswordRecoveryForm'
 
 export function AuthDialog() {
   const { authMode } = useUI()
@@ -39,6 +40,7 @@ function AuthForm({ authMode }: { authMode: AuthMode }) {
 
   const switchMode = (mode: AuthMode) => {
     setError('')
+    if (mode === 'recovery') setPassword('')
     openAuth(mode)
   }
 
@@ -106,13 +108,23 @@ function AuthForm({ authMode }: { authMode: AuthMode }) {
         <div className="dialog__header">
           <div>
             <span className="eyebrow"><Sparkles size={14} aria-hidden="true" />欢迎来到野集</span>
-            <h2 id="auth-title">{authMode === 'login' ? '回来坐坐' : '第一次见面'}</h2>
+            <h2 id="auth-title">{{ login: '回来坐坐', register: '第一次见面', recovery: '找回密码' }[authMode]}</h2>
           </div>
           <button className="icon-button" type="button" onClick={closeAuth} aria-label="关闭" disabled={submitting}>
             <X size={18} aria-hidden="true" />
           </button>
         </div>
         <div className="dialog__body">
+          {authMode === 'recovery' ? (
+            <PasswordRecoveryForm initialUsername={username} onBusy={setSubmitting}
+              onBack={() => switchMode('login')}
+              onSuccess={(name) => {
+                setUsername(name)
+                switchMode('login')
+                notify('success', '密码已更新', '请使用新密码重新登录。')
+              }} />
+          ) : (
+          <>
           <div className="auth-tabs" role="tablist" aria-label="登录或注册">
             <button className={`auth-tab${authMode === 'login' ? ' active' : ''}`} type="button" disabled={submitting} onClick={() => switchMode('login')} role="tab" aria-selected={authMode === 'login'}>
               登录
@@ -156,6 +168,9 @@ function AuthForm({ authMode }: { authMode: AuthMode }) {
               <label htmlFor="auth-password">密码 <span>6–64 字符</span></label>
               <input id="auth-password" name="password" type="password" autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="输入密码" minLength={6} maxLength={64} required />
             </div>
+            {authMode === 'login' && (
+              <button className="text-button" type="button" disabled={submitting} onClick={() => switchMode('recovery')}>忘记密码？</button>
+            )}
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="form-actions">
               <button className="button button--dark button--wide" type="submit" disabled={submitting}>
@@ -164,6 +179,8 @@ function AuthForm({ authMode }: { authMode: AuthMode }) {
             </div>
           </form>
           <p className="auth-note">继续即表示你愿意友善表达、尊重不同，并为自己发布的内容负责。</p>
+          </>
+          )}
         </div>
       </div>
     </div>

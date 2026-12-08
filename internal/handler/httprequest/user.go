@@ -19,6 +19,19 @@ type BindEmailCodeRequest struct {
 	RequestID       string `json:"request_id" binding:"required,min=16,max=64"`
 }
 
+type RecoveryCodeRequest struct {
+	Username  string `json:"username" binding:"required,max=64"`
+	Email     string `json:"email" binding:"required,max=254"`
+	RequestID string `json:"request_id" binding:"required,min=16,max=64"`
+}
+
+type ConfirmRecoveryRequest struct {
+	Username    string `json:"username" binding:"required,max=64"`
+	Email       string `json:"email" binding:"required,max=254"`
+	EmailCode   string `json:"email_code" binding:"required,len=6,numeric"`
+	NewPassword string `json:"new_password" binding:"required,min=6,max=64"`
+}
+
 type LoginRequest struct {
 	Username string `json:"username" binding:"required"`
 	Password string `json:"password" binding:"required"`

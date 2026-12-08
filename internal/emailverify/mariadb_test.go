@@ -2,9 +2,11 @@ package emailverify
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,13 +56,15 @@ func TestMariaDBQuotaLastSlot(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 	key := []byte(strings.Repeat("k", 32))
 	services := []*Service{New(a, client, mail, key), New(b, client, mail, key)}
+	flows := []Flow{testFlow(0), testFlow(1)}
+	flows[1].Purpose = "recover"
 	results := make([]error, len(services))
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i, s := range services {
 		wg.Go(func() {
 			<-start
-			_, results[i] = s.Send(context.Background(), testFlow(i), testID(i), string(rune('A'+i)))
+			_, results[i] = s.Send(context.Background(), flows[i], testID(i), string(rune('A'+i)))
 		})
 	}
 	close(start)
@@ -72,17 +76,36 @@ func TestMariaDBQuotaLastSlot(t *testing.T) {
 	if results[0] != nil {
 		winner = 1
 	}
-	mutations := 0
-	for _, s := range services {
-		if err := s.Consume(t.Context(), testFlow(winner), testID(winner), mail.codes[0], func(*gorm.DB) error { mutations++; return nil }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if mutations != 1 {
-		t.Fatalf("account written %d times", mutations)
-	}
 	var budget Budget
 	if err := b.First(&budget).Error; err != nil || budget.TotalRemaining != 0 {
 		t.Fatalf("budget after replay %+v: %v", budget, err)
+	}
+	// Ensure there is an accepted recovery challenge even when binding won
+	// the first slot, then release both independent consumers simultaneously.
+	if winner == 0 {
+		if err := a.Model(&budget).Updates(map[string]any{"total_remaining": 1, "daily_limit": 2}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := services[1].Send(t.Context(), flows[1], testID(1), "B"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mutations atomic.Int32
+	code := mail.codes[len(mail.codes)-1]
+	start = make(chan struct{})
+	for i, s := range services {
+		wg.Go(func() {
+			<-start
+			results[i] = s.ConsumeRecovery(t.Context(), flows[1], code, nil, func(*gorm.DB) error {
+				mutations.Add(1)
+				return nil
+			})
+		})
+	}
+	close(start)
+	wg.Wait()
+	if mutations.Load() != 1 || (results[0] == nil) == (results[1] == nil) ||
+		(!errors.Is(results[0], ErrInvalidCode) && !errors.Is(results[1], ErrInvalidCode)) {
+		t.Fatalf("recovery mutations=%d results=%v", mutations.Load(), results)
 	}
 }
