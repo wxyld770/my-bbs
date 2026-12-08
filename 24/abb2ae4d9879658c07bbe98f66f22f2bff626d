@@ -1,0 +1,76 @@
+tests/middleware/rate_limit_test.go
+  s_29fb7e93143e72::t_28f00948ccd898 80-97
+internal/service/account_email.go
+  s_29fb7e93143e72::t_f74cf3a3ab2391 20,178
+  s_29fb7e93143e72::t_422502ec587257 10,66-70,116-177,179-183
+internal/handler/password_recovery.go
+  s_29fb7e93143e72::t_670f1975cd7059 1-154
+internal/service/user_service.go
+  s_29fb7e93143e72::t_4b9895f7bf9bc0 15,451-453,482-486,488
+tests/api/api_test.go
+  s_29fb7e93143e72::t_99493fbc8e955e 76-77,80
+internal/emailverify/mariadb_test.go
+  s_29fb7e93143e72::t_ad95469a75a57a 5,9,59-60,67,79-89,93-103,105-109
+internal/emailverify/provider_test.go
+  s_29fb7e93143e72::t_13c3f2c504aa3a 25-28,50,56
+internal/middleware/rate_limit.go
+  s_29fb7e93143e72::t_eb82ce67806ffd 23,26-29,79-80,82-85
+  s_29fb7e93143e72::t_ae41ac1a938a2e 24-25,81,152-155
+开发流程.md
+  s_29fb7e93143e72::t_99493fbc8e955e 33-34,41
+internal/handler/httprequest/user.go
+  s_29fb7e93143e72::t_ae41ac1a938a2e 22-34
+internal/emailverify/provider.go
+  s_29fb7e93143e72::t_e8067e4e3fb036 50-56,61-62
+tests/api/admin_user_test.go
+  s_29fb7e93143e72::t_42e364c8bef4f5 14
+  s_29fb7e93143e72::t_0826c5474def1f 8,16-18,22-23,25-29,31-32,34-38,40-41,43-45
+web/src/components/AuthDialog.tsx
+  s_29fb7e93143e72::t_fdd535394ef458 6,43,111,118-127,171-173,182-183
+cmd/main.go
+  s_29fb7e93143e72::t_ae41ac1a938a2e 218
+internal/emailverify/service.go
+  s_29fb7e93143e72::t_2ba0e32b9d5507 33-36,39-40,95,117,148,186-187,198,212,218,221-223,232-243,245-253,257
+  s_29fb7e93143e72::t_39b2b8295d3306 177,179-182,199-204,244,254-256,258
+web/src/lib/api.ts
+  s_29fb7e93143e72::t_fdd535394ef458 323-330
+web/tests/password-recovery.test.tsx
+  s_29fb7e93143e72::t_3aa8bdeb944500 1-73
+web/src/context/UIContext.tsx
+  s_29fb7e93143e72::t_fdd535394ef458 14
+internal/repository/gormrepo/account_email.go
+  s_29fb7e93143e72::t_724daea66a7c03 56-75
+internal/emailverify/service_test.go
+  s_29fb7e93143e72::t_28cb3e01e64c51 188,197,206,210,219,311
+  s_29fb7e93143e72::t_ee64b59ac8ad63 95,224-269
+tests/api/password_recovery_test.go
+  s_29fb7e93143e72::t_0826c5474def1f 16,30-32,46-48,51-52,54-65,67-72,74-91
+  s_29fb7e93143e72::t_1c32536c8ceac1 1-15,17-29,33-45,49-50,53,66,73,92
+internal/handler/user_handler.go
+  s_29fb7e93143e72::t_ae41ac1a938a2e 21,25,264-265,269
+web/src/components/AccountEmail.tsx
+  s_29fb7e93143e72::t_fdd535394ef458 70
+web/src/components/PasswordRecoveryForm.tsx
+  s_29fb7e93143e72::t_b022dc10c26df7 1-28,33-162
+  s_29fb7e93143e72::t_3aa8bdeb944500 29-32
+internal/modules/user/module.go
+  s_29fb7e93143e72::t_ae41ac1a938a2e 48-49
+internal/handler/password_recovery_test.go
+  s_29fb7e93143e72::t_28f00948ccd898 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "24abb2ae4d9879658c07bbe98f66f22f2bff626d",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
