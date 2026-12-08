@@ -4,6 +4,7 @@ import { getErrorMessage } from '../lib/errors'
 import type { EmailCodeResult, EmailProof } from '../types'
 
 const CODE_LIFETIME = 5 * 60_000
+const storageKey = 'my-bbs.email-challenge.bind'
 
 interface StoredChallenge {
   contextHash: string
@@ -17,7 +18,7 @@ async function hashContext(context: string, email: string) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export function useEmailVerification(purpose: 'register' | 'bind', context: string) {
+export function useEmailVerification(context: string) {
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [verificationId, setVerificationId] = useState('')
@@ -28,7 +29,6 @@ export function useEmailVerification(purpose: 'register' | 'bind', context: stri
   const [remaining, setRemaining] = useState(0)
   const pending = useRef<string | null>(null)
   const retryRequest = useRef<{ id: string; startedAt: number } | null>(null)
-  const storageKey = 'my-bbs.email-challenge.' + purpose
 
   useLayoutEffect(() => {
     let active = true
@@ -63,7 +63,7 @@ export function useEmailVerification(purpose: 'register' | 'bind', context: stri
       pending.current = null
       retryRequest.current = null
     }
-  }, [storageKey, context, normalizedEmail])
+  }, [context, normalizedEmail])
 
   useEffect(() => {
     if (!retryAt) return

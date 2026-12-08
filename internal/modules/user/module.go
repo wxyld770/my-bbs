@@ -44,7 +44,6 @@ func InitializeWithEmailVerification(db *gorm.DB, redisClient redis.Cmdable, adm
 // Register 实现 router.RouteRegister 接口
 func (m *Module) Register(r *gin.RouterGroup) {
 	r.POST("/register", m.Handler.Register)
-	r.POST("/register/email-code", m.Handler.SendRegistrationCode)
 	r.POST("/login", m.Handler.Login)
 	r.GET("/users/:id", m.Handler.GetPublicProfile)
 

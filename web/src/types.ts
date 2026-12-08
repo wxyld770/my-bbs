@@ -258,7 +258,7 @@ export interface EmailCodeResult {
   retry_after: number
 }
 
-export interface RegisterRequest extends EmailProof {
+export interface RegisterRequest {
   username: string
   password: string
   nickname?: string

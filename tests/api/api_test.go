@@ -168,8 +168,12 @@ func registerAPIUser(
 	inviterToken, username, password, nickname string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
-	payload := registrationPayload(t, r, username, password, nickname, generateAPIInvitation(t, r, inviterToken))
-	return doJSON(t, r, http.MethodPost, "/api/register", "", payload)
+	return doJSON(t, r, http.MethodPost, "/api/register", "", map[string]string{
+		"username":    username,
+		"password":    password,
+		"nickname":    nickname,
+		"invite_code": generateAPIInvitation(t, r, inviterToken),
+	})
 }
 
 func registerDefaultAPIUser(t *testing.T, r http.Handler, username, nickname string) *httptest.ResponseRecorder {

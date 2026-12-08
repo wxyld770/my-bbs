@@ -47,19 +47,13 @@ func (d *DirectMail) Send(ctx context.Context, email, purpose, code string) (str
 	if ctx.Err() != nil {
 		return "", ErrRejected
 	}
-	var action string
-	switch purpose {
-	case "register":
-		action = "注册野集"
-	case "bind":
-		action = "绑定邮箱"
-	default:
+	if purpose != "bind" {
 		return "", ErrRejected
 	}
 	request := (&dm.SingleSendMailRequest{}).SetAccountName(d.account).SetAddressType(1).
 		SetToAddress(email).SetReplyToAddress(false).SetFromAlias("野集").
-		SetSubject("野集 · " + action + "验证码").
-		SetTextBody(fmt.Sprintf("你的%s验证码是 %s，5 分钟内有效。若非本人操作，请忽略此邮件。", action, code))
+		SetSubject("野集 · 绑定邮箱验证码").
+		SetTextBody(fmt.Sprintf("你的绑定邮箱验证码是 %s，5 分钟内有效。若非本人操作，请忽略此邮件。", code))
 	result, err := d.client.SingleSendMailWithOptions(request, &dara.RuntimeOptions{
 		Autoretry: dara.Bool(false), MaxAttempts: dara.Int(1),
 		ConnectTimeout: dara.Int(2500), ReadTimeout: dara.Int(5000),

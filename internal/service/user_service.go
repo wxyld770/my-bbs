@@ -82,6 +82,54 @@ func NewUserServiceWithPostCache(
 	}
 }
 
+// Register 注册新用户
+func (s *UserService) Register(
+	ctx context.Context,
+	username, password, nickname, inviteCode string,
+) error {
+	username = strings.TrimSpace(username)
+	nickname = strings.TrimSpace(nickname)
+	if err := validateRuneLength(username, "用户名", 3, 64); err != nil {
+		return err
+	}
+	if err := validatePassword(password); err != nil {
+		return err
+	}
+	if err := validateRuneLength(nickname, "昵称", 0, 64); err != nil {
+		return err
+	}
+	inviteCode, err := validateInvitationCode(inviteCode)
+	if err != nil {
+		return err
+	}
+	if s.invitationRepo == nil {
+		return fmt.Errorf("invitation repository is required for registration")
+	}
+
+	hashed, err := bcrypt.HashPassword(password)
+	if err != nil {
+		return err
+	}
+
+	user := &model.User{
+		Username: username,
+		Password: hashed,
+		Nickname: nickname,
+		Status:   model.UserStatusNormal,
+	}
+	if err := s.invitationRepo.RegisterUserWithInvitation(ctx, user, inviteCode); err != nil {
+		if errors.Is(err, repository.ErrInvitationUnavailable) {
+			return bizerr.ErrInvitationUnavailable
+		}
+		if errors.Is(err, repository.ErrAlreadyExists) {
+			return bizerr.ErrUsernameExists
+		}
+		return err
+	}
+	s.postReads.InvalidatePostReads(ctx)
+	return nil
+}
+
 const (
 	invitationCodeLength      = 6
 	invitationCodeCreateTries = 10

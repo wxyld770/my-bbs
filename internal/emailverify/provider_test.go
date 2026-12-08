@@ -49,7 +49,7 @@ func TestDirectMailWire(t *testing.T) {
 				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}},
 					Body: io.NopCloser(strings.NewReader(`{"RequestId":"provider-request","Code":"TestResponse","Message":"internal test detail"}`))}, nil
 			})
-			id, err := s.Send(t.Context(), "reader@example.org", "register", "001234")
+			id, err := s.Send(t.Context(), "reader@example.org", "bind", "001234")
 			if calls != 1 || id != "provider-request" || (err == nil) != (status == 200) ||
 				errors.Is(err, ErrRejected) != (status == 403 || status == 429) {
 				t.Fatalf("calls=%d, id=%q, error=%v", calls, id, err)

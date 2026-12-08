@@ -69,7 +69,7 @@ func (f *fixture) advance(d time.Duration) {
 }
 
 func testFlow(i int) Flow {
-	return Flow{Purpose: "register", Subject: fmt.Sprintf("user %d", i), Email: fmt.Sprintf("member%d@example.com", i)}
+	return Flow{Purpose: "bind", Subject: fmt.Sprintf("user %d", i), Email: fmt.Sprintf("member%d@example.com", i)}
 }
 
 func testID(i int) string { return fmt.Sprintf("mail-request-%08d", i) }
@@ -91,7 +91,6 @@ func TestSharedQuotasAndBeijingRollover(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.advance(30 * time.Second)
-	flow.Purpose = "bind"
 	flow.Subject = "old-member"
 	f.expectRetry(t, flow, 2, "other IP", 30)
 	f.advance(30 * time.Second)
@@ -184,7 +183,7 @@ func TestOTPContextSupersessionAndStrikeLimit(t *testing.T) {
 	}
 	code1 := f.mail.codes[0]
 	never := func(*gorm.DB) error { t.Fatal("invalid challenge mutated account"); return nil }
-	for _, other := range []Flow{{Purpose: "bind", Subject: flow.Subject, Email: flow.Email}, {Purpose: "register", Subject: "another", Email: flow.Email}, {Purpose: "register", Subject: flow.Subject, Email: "another@example.com"}} {
+	for _, other := range []Flow{{Purpose: "register", Subject: flow.Subject, Email: flow.Email}, {Purpose: "bind", Subject: "another", Email: flow.Email}, {Purpose: "bind", Subject: flow.Subject, Email: "another@example.com"}} {
 		if err := f.service.Consume(ctx, other, r1.VerificationID, code1, never); !errors.Is(err, invalidCode) {
 			t.Fatal(err)
 		}

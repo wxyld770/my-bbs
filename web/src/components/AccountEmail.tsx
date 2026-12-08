@@ -14,7 +14,7 @@ export function AccountEmail({ token }: { token: string }) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [confirmed, setConfirmed] = useState(false)
-  const verification = useEmailVerification('bind', open ? token : '')
+  const verification = useEmailVerification(open ? token : '')
 
   async function send() {
     setError('')
@@ -67,7 +67,7 @@ export function AccountEmail({ token }: { token: string }) {
 
   return (
     <>
-      <p>未绑定邮箱</p>
+      <p>未绑定邮箱（可选）。邮箱找回密码功能上线后，仅已绑定的邮箱可用于找回密码。</p>
       {open ? (
         <form onSubmit={bind}>
           <div className="field">
