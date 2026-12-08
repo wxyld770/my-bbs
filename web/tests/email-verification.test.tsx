@@ -26,29 +26,44 @@ function AuthEntry() {
 }
 
 function startRegistration() {
-  const view = render(<AuthProvider><UIProvider><AuthEntry /></UIProvider></AuthProvider>)
+  render(<AuthProvider><UIProvider><AuthEntry /></UIProvider></AuthProvider>)
   fireEvent.click(screen.getByText('打开注册'))
   setField(/用户名/, 'writer')
   setField(/邀请码/, 'ABC123')
   setField(/密码/, 'test-password')
-  setField('邮箱', 'Reader+test@Example.com')
-  return view
 }
 
 function startAccount() {
   localStorage.setItem(TOKEN_STORAGE_KEY, 'owner')
   vi.spyOn(api, 'listMyPosts').mockResolvedValue({ list: [], pageNo: 1, pageSize: 10, hasMore: false })
-  render(<MemoryRouter><AuthProvider><UIProvider><MePage /></UIProvider></AuthProvider></MemoryRouter>)
+  return render(<MemoryRouter><AuthProvider><UIProvider><MePage /></UIProvider></AuthProvider></MemoryRouter>)
 }
 
-it('reuses a send request after a lost response and registers with the exact six-digit proof', async () => {
-  const send = vi.spyOn(api, 'sendRegistrationCode')
-    .mockRejectedValueOnce(new ApiError('网络连接失败', { status: 0, code: -1, requestId: 'http-1' }))
-    .mockResolvedValue({ verification_id: 'v-1', retry_after: 60 })
+it('registers with just an invitation and credentials, then signs in', async () => {
   const register = vi.spyOn(api, 'register').mockResolvedValue({ message: 'ok', requestId: 'r' })
-  vi.spyOn(api, 'login').mockResolvedValue({ token: 'new' })
+  const login = vi.spyOn(api, 'login').mockResolvedValue({ token: 'new' })
   vi.spyOn(api, 'getMe').mockResolvedValue({ user: owner })
   startRegistration()
+  expect(screen.queryByLabelText('邮箱')).toBeNull()
+  expect(screen.queryByLabelText('邮箱验证码')).toBeNull()
+  expect(screen.queryByRole('button', { name: '发送验证码' })).toBeNull()
+  fireEvent.click(screen.getByText('注册并进入'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(register).toHaveBeenCalledWith({
+    username: 'writer', password: 'test-password', invite_code: 'ABC123', nickname: undefined,
+  })
+  expect(login).toHaveBeenCalledWith({ username: 'writer', password: 'test-password' })
+  expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('new')
+})
+
+it('reuses the binding request after a lost response', async () => {
+  vi.spyOn(api, 'getMe').mockResolvedValue({ user: owner })
+  const send = vi.spyOn(api, 'sendBindingCode')
+    .mockRejectedValueOnce(new ApiError('网络连接失败', { status: 0, code: -1, requestId: 'http-1' }))
+    .mockResolvedValue({ verification_id: 'v-1', retry_after: 60 })
+  startAccount()
+  fireEvent.click(await screen.findByText('绑定邮箱'))
+  setField('当前密码', 'current-test-password')
   setField('邮箱', 'broken-address')
   fireEvent.click(screen.getByText('发送验证码'))
   expect(send).not.toHaveBeenCalled()
@@ -58,24 +73,22 @@ it('reuses a send request after a lost response and registers with the exact six
   fireEvent.click(screen.getByText('发送验证码'))
   const wait = await screen.findByRole('button', { name: /秒后重发/ })
   expect((wait as HTMLButtonElement).disabled).toBe(true)
-  expect(send.mock.calls[0][0]).toEqual(send.mock.calls[1][0])
-  expect(send.mock.calls[0][0]).toMatchObject({ username: 'writer', invite_code: 'ABC123', email: 'reader+test@example.com' })
-  setField('邮箱验证码', '001234')
-  fireEvent.click(screen.getByText('注册并进入'))
-  await waitFor(() => expect(register).toHaveBeenCalledWith({
-    username: 'writer', password: 'test-password', invite_code: 'ABC123', nickname: undefined,
-    email: 'reader+test@example.com', verification_id: 'v-1', email_code: '001234',
-  }))
+  expect(send.mock.calls[0]).toEqual(send.mock.calls[1])
+  expect(send.mock.calls[0][1].email).toBe('reader+test@example.com')
 })
 
-it('discards a stale registration challenge when the invite or mailbox changes', async () => {
+it('discards a stale binding challenge when the email changes', async () => {
   let finish!: (result: EmailCodeResult) => void
-  vi.spyOn(api, 'sendRegistrationCode')
+  vi.spyOn(api, 'getMe').mockResolvedValue({ user: owner })
+  vi.spyOn(api, 'sendBindingCode')
     .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
     .mockResolvedValue({ verification_id: 'new-proof', retry_after: 60 })
-  startRegistration()
+  startAccount()
+  fireEvent.click(await screen.findByText('绑定邮箱'))
+  setField('当前密码', 'current-test-password')
+  setField('邮箱', 'first@example.com')
   fireEvent.click(screen.getByText('发送验证码'))
-  setField(/邀请码/, 'XYZ123')
+  setField('邮箱', 'second@example.com')
   await act(async () => finish({ verification_id: 'old-proof', retry_after: 60 }))
   expect((screen.getByLabelText('邮箱验证码') as HTMLInputElement).disabled).toBe(true)
   fireEvent.click(screen.getByText('发送验证码'))
@@ -83,25 +96,30 @@ it('discards a stale registration challenge when the invite or mailbox changes',
   setField('邮箱验证码', '111111')
   setField('邮箱', 'other@example.com')
   expect((screen.getByLabelText('邮箱验证码') as HTMLInputElement).value).toBe('')
-  expect((screen.getByText('注册并进入') as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByText('确认绑定') as HTMLButtonElement).disabled).toBe(true)
 })
 
-it('recovers an unexpired registration receipt in the same tab only after matching context', async () => {
+it('recovers the binding receipt only for the same mailbox in the same session', async () => {
   vi.stubGlobal('crypto', (await vi.importActual<{ webcrypto: Crypto }>('node:crypto')).webcrypto)
-  const send = vi.spyOn(api, 'sendRegistrationCode').mockResolvedValue({ verification_id: 'v-refresh', retry_after: 60 })
-  const original = startRegistration()
+  vi.spyOn(api, 'getMe').mockResolvedValue({ user: owner })
+  const send = vi.spyOn(api, 'sendBindingCode').mockResolvedValue({ verification_id: 'v-refresh', retry_after: 60 })
+  const original = startAccount()
+  fireEvent.click(await screen.findByText('绑定邮箱'))
+  setField('当前密码', 'current-test-password')
+  setField('邮箱', 'reader@example.com')
   fireEvent.click(screen.getByText('发送验证码'))
-  await waitFor(() => expect(sessionStorage.getItem('my-bbs.email-challenge.register')).toContain('v-refresh'))
+  await waitFor(() => expect(sessionStorage.getItem('my-bbs.email-challenge.bind')).toContain('v-refresh'))
   setField('邮箱验证码', '004321')
-  const persisted = sessionStorage.getItem('my-bbs.email-challenge.register')!
-  for (const secret of ['example.com', 'writer', 'test-password', 'ABC123', '004321']) expect(persisted).not.toContain(secret)
+  const persisted = sessionStorage.getItem('my-bbs.email-challenge.bind')!
+  for (const secret of ['example.com', 'owner', 'current-test-password', '004321']) expect(persisted).not.toContain(secret)
   original.unmount()
-  startRegistration()
+  startAccount()
+  fireEvent.click(await screen.findByText('绑定邮箱'))
+  setField('邮箱', 'reader@example.com')
   await screen.findByRole('button', { name: /秒后重发/ })
   expect((screen.getByLabelText('邮箱验证码') as HTMLInputElement).value).toBe('')
   expect((screen.getByLabelText('邮箱验证码') as HTMLInputElement).disabled).toBe(false)
-  setField(/用户名/, 'other')
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) })
+  setField('邮箱', 'other@example.com')
   expect((screen.getByLabelText('邮箱验证码') as HTMLInputElement).disabled).toBe(true)
   expect(send).toHaveBeenCalledTimes(1)
 })

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"my-bbs/internal/emailverify"
 	"my-bbs/internal/model"
 	"my-bbs/internal/modules/user"
 	"my-bbs/internal/router"
@@ -32,27 +33,6 @@ type testMailbox struct {
 func (m *testMailbox) Send(_ context.Context, address, purpose, code string) (string, error) {
 	m.codes.Store(address, code)
 	return "test-provider-id", nil
-}
-
-func registrationPayload(t *testing.T, h http.Handler, username, password, nickname, invitation string) map[string]string {
-	t.Helper()
-	r := h.(*mailTestRouter)
-	email := username + "@example.com"
-	w := doJSON(t, r, http.MethodPost, "/api/register/email-code", "", map[string]string{
-		"username": username, "invite_code": invitation, "email": email, "request_id": rand.Text(),
-	})
-	if w.Code != http.StatusOK {
-		t.Fatalf("request registration code: %d %s", w.Code, w.Body.String())
-	}
-	receipt := decodeResp(t, w)["data"].(map[string]any)
-	code, ok := r.outbox.codes.Load(email)
-	if !ok {
-		t.Fatal("registration email not received")
-	}
-	return map[string]string{
-		"username": username, "password": password, "nickname": nickname, "invite_code": invitation,
-		"email": email, "email_code": code.(string), "verification_id": receipt["verification_id"].(string),
-	}
 }
 
 func TestAPI_BindLegacyMutedUserAndKeepEmailPrivate(t *testing.T) {
@@ -90,10 +70,11 @@ func TestAPI_BindLegacyMutedUserAndKeepEmailPrivate(t *testing.T) {
 		t.Fatal("binding email not received at canonical address")
 	}
 	proof := map[string]string{"verification_id": decodeResp(t, w)["data"].(map[string]any)["verification_id"].(string), "email": email, "email_code": code.(string)}
-	invite := generateAPIInvitation(t, r, other)
-	duplicate := doJSON(t, r, http.MethodPost, "/api/register/email-code", "", map[string]string{"username": "new-reader", "invite_code": invite, "email": email, "request_id": rand.Text()})
+	duplicate := doJSON(t, r, http.MethodPost, "/api/user/email/code", other, map[string]string{
+		"current_password": "password1", "email": email, "request_id": rand.Text(),
+	})
 	if duplicate.Code != 429 || duplicate.Header().Get("Retry-After") == "" {
-		t.Fatalf("expected cross-route cooldown: %d %s", duplicate.Code, duplicate.Body.String())
+		t.Fatalf("expected same-email cooldown across accounts: %d %s", duplicate.Code, duplicate.Body.String())
 	}
 	if status := post("/api/user/email/bind", other, proof); status == 200 {
 		t.Fatal("another user was able to consume binding code")
@@ -121,41 +102,69 @@ func TestAPI_BindLegacyMutedUserAndKeepEmailPrivate(t *testing.T) {
 	}
 }
 
-func TestAPI_RegisterRequiresEmailProofAndRollsBackInvitation(t *testing.T) {
+func TestAPI_RegisterWithoutMailBudgetThenBindEmail(t *testing.T) {
 	r, db := setupTestRouter(t)
 	admin := loginAPIUser(t, r, "admin", "password1")
 	invitation := generateAPIInvitation(t, r, admin)
-	payload := registrationPayload(t, r, "email-owner", "password1", "", invitation)
-	mailboxCode := payload["email_code"]
-	delete(payload, "email_code")
-	w := doJSON(t, r, http.MethodPost, "/api/register", "", payload)
-	if w.Code != 400 {
-		t.Fatalf("registration without email proof %d", w.Code)
+	const username, email = "new-reader", "new-reader@example.com"
+	w := doJSON(t, r, http.MethodPost, "/api/register/email-code", "", map[string]string{
+		"username": username, "invite_code": invitation, "email": email, "request_id": rand.Text(),
+	})
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("retired public mail endpoint returned %d", w.Code)
 	}
-	payload["email_code"] = mailboxCode
-	payload["email"] = "another@example.com"
+	if err := db.Model(&emailverify.Budget{}).Where("id = 1").Update("total_remaining", 0).Error; err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string]string{"username": username, "password": "password1", "invite_code": invitation, "email": email}
 	w = doJSON(t, r, http.MethodPost, "/api/register", "", payload)
-	if w.Code != 400 {
-		t.Fatalf("registration with mismatched email %d", w.Code)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("unverified registration email returned %d", w.Code)
 	}
-	var ticket model.Invitation
-	if err := db.Where("code = ?", invitation).Take(&ticket).Error; err != nil || ticket.UsedAt != nil {
-		t.Fatalf("invitation consumed despite rejected registration: %v", err)
+	delete(payload, "email")
+	w = doJSON(t, r, http.MethodPost, "/api/register", "", payload)
+	if w.Code != http.StatusOK {
+		t.Fatalf("register without mail: %d %s", w.Code, w.Body.String())
 	}
-	payload["email"] = "email-owner@example.com"
-	for range 2 {
-		w = doJSON(t, r, http.MethodPost, "/api/register", "", payload)
-		if w.Code != 200 {
-			t.Fatalf("register/retry failed %d %s", w.Code, w.Body.String())
-		}
+	var account model.User
+	if err := db.Where("username = ?", username).Take(&account).Error; err != nil || account.Email != nil || account.EmailVerifiedAt != nil {
+		t.Fatalf("expected unbound account: %v", err)
 	}
 	var count int64
-	if err := db.Model(&model.User{}).Where("email = ?", payload["email"]).Count(&count).Error; err != nil || count != 1 {
-		t.Fatalf("account count %d, err=%v", count, err)
+	if err := db.Model(&emailverify.Delivery{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("registration mail deliveries=%d err=%v", count, err)
+	}
+	r.outbox.codes.Range(func(address, _ any) bool {
+		t.Errorf("unexpected registration email to %v", address)
+		return false
+	})
+
+	token := loginAPIUser(t, r, username, "password1")
+	if err := db.Model(&emailverify.Budget{}).Where("id = 1").Update("total_remaining", 1).Error; err != nil {
+		t.Fatal(err)
+	}
+	w = doJSON(t, r, http.MethodPost, "/api/user/email/code", token, map[string]string{
+		"email": email, "current_password": "password1", "request_id": rand.Text(),
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("request binding code: %d %s", w.Code, w.Body.String())
+	}
+	code, ok := r.outbox.codes.Load(email)
+	if !ok {
+		t.Fatal("expected a binding email")
+	}
+	w = doJSON(t, r, http.MethodPost, "/api/user/email/bind", token, map[string]any{
+		"email": email, "email_code": code, "verification_id": decodeResp(t, w)["data"].(map[string]any)["verification_id"],
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("bind email: %d %s", w.Code, w.Body.String())
+	}
+	if err := db.First(&account, account.ID).Error; err != nil || account.Email == nil || *account.Email != email || account.EmailVerifiedAt == nil {
+		t.Fatalf("expected verified account: %v", err)
 	}
 }
 
-func TestAPI_MailUnavailablePreservesLegacyLoginAndRequiresVerifiedRegistration(t *testing.T) {
+func TestAPI_MailUnavailablePreservesVerifiedAccountAndAllowsRegistration(t *testing.T) {
 	db := testutil.NewTestDB(t)
 	testutil.InitJWT(t)
 	r := router.SetupRouter(router.RouterDeps{Modules: []router.RouteRegister{
@@ -165,7 +174,9 @@ func TestAPI_MailUnavailablePreservesLegacyLoginAndRequiresVerifiedRegistration(
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&model.User{Username: "legacy", Password: password}).Error; err != nil {
+	email, verified := "legacy@example.com", time.Now()
+	legacy := model.User{Username: "legacy", Password: password, Email: &email, EmailVerifiedAt: &verified}
+	if err := db.Create(&legacy).Error; err != nil {
 		t.Fatal(err)
 	}
 	token := loginAPIUser(t, r, "legacy", "password1")
@@ -174,14 +185,18 @@ func TestAPI_MailUnavailablePreservesLegacyLoginAndRequiresVerifiedRegistration(
 		t.Fatalf("legacy profile %d", w.Code)
 	}
 	profile := decodeResp(t, w)["data"].(map[string]any)["user"].(map[string]any)
-	if profile["email_verified"] != false {
-		t.Fatalf("legacy binding status %v", profile["email_verified"])
+	if profile["email_verified"] != true || profile["masked_email"] != "l***@example.com" {
+		t.Fatalf("legacy profile lost verified email: %v", profile)
+	}
+	if err := db.Create(&model.Invitation{CreatorID: legacy.ID, Code: "TEST01"}).Error; err != nil {
+		t.Fatal(err)
 	}
 	w = doJSON(t, r, http.MethodPost, "/api/register", "", map[string]string{"username": "without-email", "password": "password1", "invite_code": "TEST01"})
-	if w.Code != 400 {
-		t.Fatalf("registration without verified email %d", w.Code)
+	if w.Code != http.StatusOK {
+		t.Fatalf("registration without mail service: %d %s", w.Code, w.Body.String())
 	}
-	w = doJSON(t, r, http.MethodPost, "/api/user/email/code", token, map[string]string{"email": "legacy@example.com", "current_password": "password1", "request_id": rand.Text()})
+	fresh := loginAPIUser(t, r, "without-email", "password1")
+	w = doJSON(t, r, http.MethodPost, "/api/user/email/code", fresh, map[string]string{"email": "new@example.com", "current_password": "password1", "request_id": rand.Text()})
 	if w.Code != 503 {
 		t.Fatalf("email service not configured returned %d", w.Code)
 	}

@@ -143,7 +143,7 @@ func classifyRateTier(method, path string) rateTier {
 	switch {
 	case method == http.MethodPost && path == "/api/login":
 		return rateTierLogin
-	case method == http.MethodPost && (path == "/api/register" || path == "/api/register/email-code"):
+	case method == http.MethodPost && path == "/api/register":
 		return rateTierRegister
 	case method == http.MethodGet && path == "/api/search":
 		return rateTierSearch

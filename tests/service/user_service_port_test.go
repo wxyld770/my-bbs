@@ -2,10 +2,10 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
-	"my-bbs/internal/emailverify"
 	"my-bbs/internal/model"
 	"my-bbs/internal/repository"
 	"my-bbs/internal/service"
@@ -23,20 +23,6 @@ type memoryInvitationRepository struct {
 	userRepo    *memoryUserRepository
 	available   map[string]bool
 	publishedBy map[uint]bool
-}
-
-var testEmailProof = service.EmailProof{Email: "reader@example.com", VerificationID: "test-verification-0001", Code: "012345"}
-
-type verifiedRegistrationTestRepo struct {
-	service.AccountEmailVerification
-	invitations repository.InvitationRepository
-}
-
-func (r *verifiedRegistrationTestRepo) RegisterVerified(ctx context.Context, flow emailverify.Flow, verificationID, code string, user *model.User, invitation string) error {
-	if verificationID != testEmailProof.VerificationID || code != testEmailProof.Code || flow.Email != testEmailProof.Email {
-		return bizerr.ErrBadRequest
-	}
-	return r.invitations.RegisterUserWithInvitation(ctx, user, invitation)
 }
 
 var _ repository.UserRepository = (*memoryUserRepository)(nil)
@@ -102,11 +88,10 @@ func TestUserService_MapsRepositoryConflict(t *testing.T) {
 	repo.createErr = repository.ErrAlreadyExists
 	invitationRepo := newMemoryInvitationRepository(repo, "CNFL01")
 	svc := service.NewUserServiceWithInvitations(repo, invitationRepo)
-	svc.UseEmailVerification(&verifiedRegistrationTestRepo{invitations: invitationRepo})
 
-	err := svc.Register(context.Background(), "conflict_user", "password1", "Conflict", "CNFL01", testEmailProof)
-	if e, ok := bizerr.As(err); !ok || e.Code != bizerr.ErrConflict.Code {
-		t.Fatalf("want account creation conflict, got %v", err)
+	err := svc.Register(context.Background(), "conflict_user", "password1", "Conflict", "CNFL01")
+	if !errors.Is(err, bizerr.ErrUsernameExists) {
+		t.Fatalf("want ErrUsernameExists, got %v", err)
 	}
 }
 
@@ -179,9 +164,8 @@ func TestUserService_DependsOnRepositoryPort(t *testing.T) {
 	repo := newMemoryUserRepository()
 	invitationRepo := newMemoryInvitationRepository(repo, "PORT01")
 	svc := service.NewUserServiceWithInvitations(repo, invitationRepo)
-	svc.UseEmailVerification(&verifiedRegistrationTestRepo{invitations: invitationRepo})
 
-	if err := svc.Register(ctx, "port_user", "password1", "Port User", "PORT01", testEmailProof); err != nil {
+	if err := svc.Register(ctx, "port_user", "password1", "Port User", "PORT01"); err != nil {
 		t.Fatalf("register through repository port: %v", err)
 	}
 	stored := repo.byUsername["port_user"]
@@ -190,9 +174,6 @@ func TestUserService_DependsOnRepositoryPort(t *testing.T) {
 	}
 	if stored.Password == "password1" {
 		t.Fatal("service should hash password before calling repository port")
-	}
-	if stored.Email == nil || *stored.Email != testEmailProof.Email || stored.EmailVerifiedAt == nil {
-		t.Fatal("registered account is missing its verified email")
 	}
 	if stored.Status != model.UserStatusNormal {
 		t.Fatalf("status=%d, want normal", stored.Status)

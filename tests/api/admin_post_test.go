@@ -23,13 +23,17 @@ func TestAPI_ConfiguredAdminUsesExistingAccountAndUsernameRemainsUnique(t *testi
 	adminToken := loginAdminTestUser(t, r, adminTestUsername, "password1")
 	assertAdminIdentityResponse(t, r, adminToken, true)
 
-	w := doJSON(t, r, http.MethodPost, "/api/register/email-code", "", map[string]string{
+	payload := map[string]string{
 		"username":    adminTestUsername,
-		"email":       "admin@example.com",
-		"request_id":  "duplicate_admin_01",
+		"password":    "password1",
 		"invite_code": generateAPIInvitation(t, r, adminToken),
-	})
+	}
+	w := doJSON(t, r, http.MethodPost, "/api/register", "", payload)
 	assertAdminBizError(t, w, bizerr.ErrUsernameExists)
+	payload["username"] = "anotherreader"
+	if retry := doJSON(t, r, http.MethodPost, "/api/register", "", payload); retry.Code != http.StatusOK {
+		t.Fatalf("username conflict consumed invitation: %d %s", retry.Code, retry.Body.String())
+	}
 }
 
 func TestAPI_AdminPrivilegesFollowConfiguredUsernames(t *testing.T) {

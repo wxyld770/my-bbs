@@ -2,9 +2,7 @@ import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useUI, type AuthMode } from '../context/UIContext'
-import { api } from '../lib/api'
 import { getErrorMessage } from '../lib/errors'
-import { EmailVerificationFields, useEmailVerification } from './EmailVerificationFields'
 
 export function AuthDialog() {
   const { authMode } = useUI()
@@ -22,7 +20,6 @@ function AuthForm({ authMode }: { authMode: AuthMode }) {
   const [submitting, setSubmitting] = useState(false)
   const cleanUsername = username.trim()
   const cleanInviteCode = inviteCode.trim().toUpperCase()
-  const verification = useEmailVerification('register', authMode === 'register' ? JSON.stringify([cleanUsername, cleanInviteCode]) : '')
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -43,20 +40,6 @@ function AuthForm({ authMode }: { authMode: AuthMode }) {
   const switchMode = (mode: AuthMode) => {
     setError('')
     openAuth(mode)
-  }
-
-  const sendRegistrationCode = () => {
-    setError('')
-    if (Array.from(cleanUsername).length < 3) {
-      setError('请先填写用户名')
-      return
-    }
-    if (!/^[A-Z0-9]{6}$/.test(cleanInviteCode)) {
-      setError('请先填写 6 位邀请码')
-      return
-    }
-    void verification.send((email, request_id) =>
-      api.sendRegistrationCode({ username: cleanUsername, invite_code: cleanInviteCode, email, request_id }))
   }
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -80,15 +63,12 @@ function AuthForm({ authMode }: { authMode: AuthMode }) {
     try {
       let user
       if (authMode === 'register') {
-        if (!verification.proof || verification.sending) {
-          setError('请先获取并填写 6 位邮箱验证码')
-          return
-        }
         user = await register({
-          username: cleanUsername, password, nickname: nickname.trim() || undefined,
-          invite_code: cleanInviteCode, ...verification.proof,
+          username: cleanUsername,
+          password,
+          nickname: nickname.trim() || undefined,
+          invite_code: cleanInviteCode,
         })
-        verification.forgetChallenge()
       } else {
         user = await login({ username: cleanUsername, password })
       }
@@ -176,10 +156,9 @@ function AuthForm({ authMode }: { authMode: AuthMode }) {
               <label htmlFor="auth-password">密码 <span>6–64 字符</span></label>
               <input id="auth-password" name="password" type="password" autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="输入密码" minLength={6} maxLength={64} required />
             </div>
-            {authMode === 'register' && <EmailVerificationFields verification={verification} onSend={sendRegistrationCode} disabled={submitting} />}
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="form-actions">
-              <button className="button button--dark button--wide" type="submit" disabled={submitting || (authMode === 'register' && (!verification.proof || verification.sending))}>
+              <button className="button button--dark button--wide" type="submit" disabled={submitting}>
                 {submitting ? '请稍候…' : authMode === 'login' ? '进入野集' : '注册并进入'}
               </button>
             </div>

@@ -320,10 +320,6 @@ function pageQuery(query: PageQuery = {}): Record<string, QueryValue> {
 }
 
 export const api = {
-  sendRegistrationCode(input: { username: string; invite_code: string; email: string; request_id: string }): Promise<EmailCodeResult> {
-    return requestData('/register/email-code', { method: 'POST', body: input })
-  },
-
   sendBindingCode(token: string, input: { current_password: string; email: string; request_id: string }): Promise<EmailCodeResult> {
     return requestData('/user/email/code', { method: 'POST', token, body: input })
   },

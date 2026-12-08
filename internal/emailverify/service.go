@@ -90,7 +90,7 @@ func (s *Service) Send(ctx context.Context, flow Flow, requestID, ip string) (Re
 	if !s.configured() {
 		return Receipt{}, unavailable
 	}
-	if !validID.MatchString(requestID) || flow.Email == "" || flow.Subject == "" || (flow.Purpose != "register" && flow.Purpose != "bind") {
+	if !validID.MatchString(requestID) || flow.Email == "" || flow.Subject == "" || flow.Purpose != "bind" {
 		return Receipt{}, bizerr.ErrBadRequest.WithMessage("发信请求无效")
 	}
 	delivery := Delivery{RequestID: requestID, FlowKey: s.fingerprint("flow", flow.Purpose, flow.Subject), EmailKey: s.fingerprint("email", flow.Email), IPKey: s.fingerprint("ip", ip), State: reserved}

@@ -37,23 +37,12 @@ func (h *UserHandler) Register(c *gin.Context) {
 		req.Password,
 		req.Nickname,
 		req.InviteCode,
-		service.EmailProof{Email: req.Email, VerificationID: req.VerificationID, Code: req.EmailCode},
 	); err != nil {
 		response.ReportError(c, err)
 		return
 	}
 
 	response.OKMsg(c, "注册成功")
-}
-
-func (h *UserHandler) SendRegistrationCode(c *gin.Context) {
-	var req httpreq.RegisterEmailCodeRequest
-	if err := httpreq.BindJSON(c, &req); err != nil {
-		response.ReportError(c, err)
-		return
-	}
-	receipt, err := h.userService.SendRegistrationCode(c.Request.Context(), req.Username, req.InviteCode, req.Email, req.RequestID, c.ClientIP())
-	writeVerificationReceipt(c, receipt, err)
 }
 
 func (h *UserHandler) SendBindingCode(c *gin.Context) {

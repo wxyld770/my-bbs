@@ -22,23 +22,10 @@ func NewAccountEmailRepository(db *gorm.DB, verifier *emailverify.Service) *Acco
 	return &AccountEmailRepository{Service: verifier, db: db}
 }
 
-func (r *AccountEmailRepository) InvitationAvailable(ctx context.Context, code string) (bool, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&model.Invitation{}).
-		Where("code = ? AND used_at IS NULL AND used_by IS NULL", code).Count(&count).Error
-	return count > 0, err
-}
-
 func (r *AccountEmailRepository) EmailAvailable(ctx context.Context, address string) (bool, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Unscoped().Model(&model.User{}).Where("email = ?", address).Count(&count).Error
 	return count == 0, err
-}
-
-func (r *AccountEmailRepository) RegisterVerified(ctx context.Context, flow emailverify.Flow, verificationID, code string, user *model.User, invitation string) error {
-	return r.Consume(ctx, flow, verificationID, code, func(tx *gorm.DB) error {
-		return claimInvitationAndCreate(tx, user, invitation)
-	})
 }
 
 func (r *AccountEmailRepository) BindVerified(ctx context.Context, flow emailverify.Flow, verificationID, code string, id uint, version uint64) error {
