@@ -1,0 +1,21 @@
+docs/邮箱绑定与发信限流.md
+  s_29fb7e93143e72::t_9871a1f2333d10 54,56,69
+  s_29fb7e93143e72::t_4cc8cf05909d9e 67
+  s_29fb7e93143e72::t_b0e1a5ae22b9b2 1-53,55,57-66,68,70-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "9989dc5a4f085263c6fba5a10874eb76d0a27af8",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
