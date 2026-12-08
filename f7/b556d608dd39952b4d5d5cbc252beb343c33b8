@@ -1,0 +1,138 @@
+internal/modules/user/module.go
+  s_29fb7e93143e72::t_66818cc42aa6c8 6,30-33,37-39,47,57-58
+web/src/components/AuthDialog.tsx
+  s_29fb7e93143e72::t_096bf6fe5f1c99 5,7,10-15,23-24,48-61,66,81-90,92-94,137,140,161,179,182
+  s_29fb7e93143e72::t_91e4cacb6900db 25,91
+internal/emailverify/service.go
+  s_29fb7e93143e72::t_f15adab8cacbe3 1-24,27-34,37-45,47-50,52-56,58-63,65,69-71,73-80,84-88,94,108,110-111,116,119,132-135,140-141,143-144,151,153-155,159-178,196-198,202,221-222
+  s_29fb7e93143e72::t_e40786a42d2478 25-26,35-36,46,51,57,64,66-68,72,81-83,89-93,95-107,109,112-115,118,120-131,136-139,142,145-150,152,179-185,199-201,203-220
+  s_29fb7e93143e72::t_c2a9e970746b78 117,156-158,186-195
+internal/handler/user_handler.go
+  s_29fb7e93143e72::t_66818cc42aa6c8 4,7,40,49-104
+cmd/main.go
+  s_29fb7e93143e72::t_73fe38d7d37930 16,114-122
+tests/api/api_test.go
+  s_29fb7e93143e72::t_2f70011b410bff 51
+  s_29fb7e93143e72::t_8c1c9bff58b29d 16,39,43,49-50,52-54,78,85,171-172
+tests/api/email_binding_test.go
+  s_29fb7e93143e72::t_c33cb713815a85 14-15,18,156-161,163-164,188-190,196
+  s_29fb7e93143e72::t_483f3ff7d39bcb 1-13,16-17,19-63,65-91,95-102,104-105,118,121-125,140-141,144,146,151-152,211
+  s_29fb7e93143e72::t_62c8c91ae11f28 64,92-94,103,106-117,119-120,126-139,142-143,145,147-150,153-155
+  s_29fb7e93143e72::t_e7397556fd4f8d 162,165-187,191-195,197-210
+scripts/full_ddl.sql
+  s_29fb7e93143e72::t_50781e6621f8a6 121-152
+开发流程.md
+  s_29fb7e93143e72::t_f9d7d1abc7c6ba 3,15,17
+docker-compose.yml
+  s_29fb7e93143e72::t_7f1384b1d87ed5 83-87
+go.mod
+  s_29fb7e93143e72::t_14c2f44d22b53b 6-8,10
+internal/repository/gormrepo/account_email.go
+  s_29fb7e93143e72::t_66818cc42aa6c8 1-68
+internal/handler/httprequest/user.go
+  s_29fb7e93143e72::t_62c8c91ae11f28 12,14,18,20-21,26-27
+  s_29fb7e93143e72::t_ad70d88972975b 8-11,13,15-17,19,22-25
+internal/config/config.go
+  s_29fb7e93143e72::t_0b833e3bc6058d 16-17
+  s_29fb7e93143e72::t_73fe38d7d37930 69-70,124-125
+config/.env.example
+  s_29fb7e93143e72::t_088a3ead7317f6 11-14
+internal/emailverify/mariadb_test.go
+  s_29fb7e93143e72::t_3e4f22fabd6f9e 20-24,26-34,36,40-49,51-58,60-61,63,68-83,85-87
+  s_29fb7e93143e72::t_84a39409fcc6cb 1-19,25,35,37-39,50,59,62,64-67,84,88
+web/src/components/EmailVerificationFields.tsx
+  s_29fb7e93143e72::t_91e4cacb6900db 6-20,30-31,34,41-50,53-60,62,66,90-91,102-113,117,127-130,136
+  s_29fb7e93143e72::t_12e06f23f90818 1-5,21-29,32-33,35-40,61,63-65,67-89,92-101,114-116,118-126,131-135,137-169
+  s_29fb7e93143e72::t_d30fbde03f5c5b 51-52
+internal/emailverify/ledger.go
+  s_29fb7e93143e72::t_65c1df095c4357 92-93,96-99
+  s_29fb7e93143e72::t_e40786a42d2478 15-19,21,24,29,31-32,35,38-45,49,53,55-59,63-66,69-75,77-82,85-91,103-109,111-116,119-128,130-137,139,145,148-157
+  s_29fb7e93143e72::t_cf0576733b61f3 1-14,20,22-23,25,28,30,33-34,36-37,46-48,50,54,60-62,67-68,76,83-84,94-95,100-102,110,117-118,138,140-144,146-147,158-161
+  s_29fb7e93143e72::t_0b48f380916127 26-27,129
+  s_29fb7e93143e72::t_c2a9e970746b78 51-52
+tests/handler/httprequest/bind_test.go
+  s_29fb7e93143e72::t_8c1c9bff58b29d 21-24
+web/tests/email-verification.test.tsx
+  s_29fb7e93143e72::t_62be514c2fd7c2 1-2,4-16,19-28,30-34,36-86,107-153
+  s_29fb7e93143e72::t_0a88ee1f6bc379 90
+  s_29fb7e93143e72::t_d30fbde03f5c5b 3,17-18,29,35,87-89,91-106
+tests/service/user_service_test.go
+  s_29fb7e93143e72::t_24b3e023560c61 163-164,173
+internal/emailverify/service_test.go
+  s_29fb7e93143e72::t_f224fe8e5ea8bb 223-270,272-294
+  s_29fb7e93143e72::t_e0750599d0d86f 1-20,22,24-25,27-28,31-34,38-41,51,63-66,68-71,73-74,76-78,80,84-86,102-103,106,113-115,120,129-132,144,150,158,175-177,191-192,213,222
+  s_29fb7e93143e72::t_65c1df095c4357 21,23,26,29-30,35-37,42-50,52-62,67,72,75,79,81-83,87-101,104-105,107-112,116-119,121-128,133-143,145-149,151-157,159-174,178-190,193-212,214-221
+tests/service/user_service_port_test.go
+  s_29fb7e93143e72::t_5a8cc4962574b3 29-33,35,39
+  s_29fb7e93143e72::t_c2cfd1d90fa6e3 8,28,34,36-38,40-41,107-109,184,194-195
+  s_29fb7e93143e72::t_62c8c91ae11f28 105,182
+web/src/components/AccountEmail.tsx
+  s_29fb7e93143e72::t_f02c8a122e3590 1-16,18-42,44-75,77-95
+  s_29fb7e93143e72::t_91e4cacb6900db 17,43,76
+web/src/pages/MePage.tsx
+  s_29fb7e93143e72::t_f02c8a122e3590 4,321,444-445
+tests/api/invitation_registration_test.go
+  s_29fb7e93143e72::t_8c1c9bff58b29d 45,47-48,91,125,127-128,228,230,232,243
+internal/middleware/rate_limit.go
+  s_29fb7e93143e72::t_ad70d88972975b 146
+internal/repository/gormrepo/invitation_repo.go
+  s_29fb7e93143e72::t_62c8c91ae11f28 60-69,71-85
+  s_29fb7e93143e72::t_66818cc42aa6c8 55-57,59
+internal/service/user_service.go
+  s_29fb7e93143e72::t_e94ec93822f039 30
+internal/emailverify/provider.go
+  s_29fb7e93143e72::t_aa971bc6ad210a 15
+  s_29fb7e93143e72::t_64971ae374c100 1-14,16-18,25-32,36-67,72-73,75,77-85
+  s_29fb7e93143e72::t_088a3ead7317f6 19-24,68-71,74,76
+  s_29fb7e93143e72::t_0b833e3bc6058d 33-35
+internal/service/account_email.go
+  s_29fb7e93143e72::t_e94ec93822f039 1-201
+readme.md
+  s_29fb7e93143e72::t_87b3de86b1fb12 299-316
+  s_29fb7e93143e72::t_088a3ead7317f6 438-439,443-444
+tests/service/input_validation_test.go
+  s_29fb7e93143e72::t_8c1c9bff58b29d 23,30
+.github/workflows/ci.yml
+  s_29fb7e93143e72::t_50781e6621f8a6 97,553-564
+internal/database/db.go
+  s_29fb7e93143e72::t_73fe38d7d37930 9,81-82,86
+web/src/styles.css
+  s_29fb7e93143e72::t_12e06f23f90818 1499-1505
+web/src/lib/api.ts
+  s_29fb7e93143e72::t_f2510f8314eabe 3,13-14,78,87,95,278,283,323-334,347,738
+web/src/context/AuthContext.tsx
+  s_29fb7e93143e72::t_f2510f8314eabe 13,17,38
+internal/emailverify/provider_test.go
+  s_29fb7e93143e72::t_aa971bc6ad210a 1-6,8-32,34-35,38-39,47-59
+  s_29fb7e93143e72::t_ae031fd1f1bc94 7,36-37,40-46
+  s_29fb7e93143e72::t_c89501e3f902ed 33
+internal/model/user.go
+  s_29fb7e93143e72::t_62c8c91ae11f28 26-27
+  s_29fb7e93143e72::t_ad70d88972975b 28
+pkg/bizerr/bizerr.go
+  s_29fb7e93143e72::t_ad70d88972975b 72-73
+internal/handler/httpresponse/user.go
+  s_29fb7e93143e72::t_ad70d88972975b 4,39-40,57-64
+tests/api/admin_post_test.go
+  s_29fb7e93143e72::t_8c1c9bff58b29d 26,28-29
+go.sum
+  ai_agent 1,4-48,51-55,66,69-71,74,80-82,109-124,132-135,142,145,148-149,159-160,163,168,180-182,184,189,196-198,203-205,218-231,234-264,267-296,299-320,323-351,355-360,370-371
+web/src/types.ts
+  s_29fb7e93143e72::t_f2510f8314eabe 42-47,250-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "f7b556d608dd39952b4d5d5cbc252beb343c33b8",
+  "prompts": {},
+  "sessions": {
+    "s_29fb7e93143e72": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23171-f5ab-7032-80d8-6ee4cf74ced8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
