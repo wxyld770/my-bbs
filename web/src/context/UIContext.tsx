@@ -11,7 +11,7 @@ import type { Post } from '../types'
 import { useAuth } from './AuthContext'
 import { createHomeFeedCache } from '../lib/homeFeed'
 
-export type AuthMode = 'login' | 'register'
+export type AuthMode = 'login' | 'register' | 'recovery'
 export type ToastTone = 'success' | 'error' | 'info'
 
 export interface ToastItem {

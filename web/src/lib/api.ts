@@ -320,6 +320,14 @@ function pageQuery(query: PageQuery = {}): Record<string, QueryValue> {
 }
 
 export const api = {
+  requestRecoveryCode(input: { username: string; email: string; request_id: string }, signal?: AbortSignal): Promise<ApiMessage> {
+    return requestMessage('/password-recovery/code', { method: 'POST', body: input, signal })
+  },
+
+  confirmRecovery(input: { username: string; email: string; email_code: string; new_password: string }, signal?: AbortSignal): Promise<ApiMessage> {
+    return requestMessage('/password-recovery/confirm', { method: 'POST', body: input, signal })
+  },
+
   sendBindingCode(token: string, input: { current_password: string; email: string; request_id: string }): Promise<EmailCodeResult> {
     return requestData('/user/email/code', { method: 'POST', token, body: input })
   },

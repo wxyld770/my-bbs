@@ -18,10 +18,11 @@ import (
 
 type UserHandler struct {
 	userService *service.UserService
+	recovery    *recoveryDispatcher
 }
 
 func NewUserHandler(userService *service.UserService) *UserHandler {
-	return &UserHandler{userService: userService}
+	return &UserHandler{userService: userService, recovery: newRecoveryDispatcher(userService.SendRecoveryCode)}
 }
 
 func (h *UserHandler) Register(c *gin.Context) {
@@ -260,11 +261,12 @@ func (h *UserHandler) ResetUserPassword(c *gin.Context) {
 		response.ReportError(c, bizerr.ErrUnauthorized)
 		return
 	}
-	if err := h.userService.ResetUserPassword(c.Request.Context(), actorID, uint(targetID)); err != nil {
+	c.Header("Cache-Control", "no-store")
+	if err := h.userService.ResetUserPassword(c.Request.Context(), actorID, uint(targetID), c.ClientIP()); err != nil {
 		response.ReportError(c, err)
 		return
 	}
-	response.OKMsg(c, "密码已重置为用户名")
+	writeRecoveryAccepted(c)
 }
 
 func (h *UserHandler) setUserStatus(c *gin.Context, status uint, successMessage string) {

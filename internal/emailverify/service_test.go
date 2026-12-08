@@ -92,6 +92,7 @@ func TestSharedQuotasAndBeijingRollover(t *testing.T) {
 	}
 	f.advance(30 * time.Second)
 	flow.Subject = "old-member"
+	flow.Purpose = "recover"
 	f.expectRetry(t, flow, 2, "other IP", 30)
 	f.advance(30 * time.Second)
 	for i := 2; i <= 6; i++ {
@@ -184,7 +185,7 @@ func TestOTPContextSupersessionAndStrikeLimit(t *testing.T) {
 	code1 := f.mail.codes[0]
 	never := func(*gorm.DB) error { t.Fatal("invalid challenge mutated account"); return nil }
 	for _, other := range []Flow{{Purpose: "register", Subject: flow.Subject, Email: flow.Email}, {Purpose: "bind", Subject: "another", Email: flow.Email}, {Purpose: "bind", Subject: flow.Subject, Email: "another@example.com"}} {
-		if err := f.service.Consume(ctx, other, r1.VerificationID, code1, never); !errors.Is(err, invalidCode) {
+		if err := f.service.Consume(ctx, other, r1.VerificationID, code1, never); !errors.Is(err, ErrInvalidCode) {
 			t.Fatal(err)
 		}
 	}
@@ -193,7 +194,7 @@ func TestOTPContextSupersessionAndStrikeLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.Consume(ctx, flow, r1.VerificationID, code1, never); !errors.Is(err, invalidCode) {
+	if err := f.service.Consume(ctx, flow, r1.VerificationID, code1, never); !errors.Is(err, ErrInvalidCode) {
 		t.Fatal(err)
 	}
 	code2 := f.mail.codes[1]
@@ -202,11 +203,11 @@ func TestOTPContextSupersessionAndStrikeLimit(t *testing.T) {
 		wrong = "000001"
 	}
 	for i := 0; i < 5; i++ {
-		if err := f.service.Consume(ctx, flow, r2.VerificationID, wrong, never); !errors.Is(err, invalidCode) {
+		if err := f.service.Consume(ctx, flow, r2.VerificationID, wrong, never); !errors.Is(err, ErrInvalidCode) {
 			t.Fatal(err)
 		}
 	}
-	if err := f.service.Consume(ctx, flow, r2.VerificationID, code2, never); !errors.Is(err, invalidCode) {
+	if err := f.service.Consume(ctx, flow, r2.VerificationID, code2, never); !errors.Is(err, ErrInvalidCode) {
 		t.Fatal(err)
 	}
 	f.advance(time.Minute)
@@ -215,8 +216,57 @@ func TestOTPContextSupersessionAndStrikeLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.advance(5 * time.Minute)
-	if err := f.service.Consume(ctx, flow, r3.VerificationID, f.mail.codes[2], never); !errors.Is(err, invalidCode) {
+	if err := f.service.Consume(ctx, flow, r3.VerificationID, f.mail.codes[2], never); !errors.Is(err, ErrInvalidCode) {
 		t.Fatal(err)
+	}
+}
+
+func TestRecoveryProofRequiresLatestAcceptedChallenge(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	flow := testFlow(7)
+	flow.Purpose = "recover"
+	applyCount := 0
+	apply := func(*gorm.DB) error { applyCount++; return nil }
+	if _, err := f.service.Send(ctx, flow, testID(7), "ip"); err != nil {
+		t.Fatal(err)
+	}
+	firstCode := f.mail.codes[0]
+	f.advance(time.Minute)
+	f.mail.fail = ErrRejected
+	if _, err := f.service.Send(ctx, flow, testID(8), "ip"); err == nil {
+		t.Fatal("expected rejection")
+	}
+	prepareErr := errors.New("new password rejected")
+	if err := f.service.ConsumeRecovery(ctx, flow, firstCode, func() error { return prepareErr }, apply); !errors.Is(err, prepareErr) {
+		t.Fatalf("latest accepted challenge changed after rejection: %v", err)
+	}
+	f.advance(time.Minute)
+	f.mail.fail = nil
+	if _, err := f.service.Send(ctx, flow, testID(9), "ip"); err != nil {
+		t.Fatal(err)
+	}
+	binding := flow
+	binding.Purpose = "bind"
+	code := f.mail.codes[2]
+	if err := f.service.ConsumeRecovery(ctx, binding, code, nil, apply); !errors.Is(err, ErrInvalidCode) {
+		t.Fatal("binding proof accepted for recovery", err)
+	}
+	// Hold a valid proof during preparation while a newer delivery is accepted.
+	err := f.service.ConsumeRecovery(ctx, flow, code, func() error {
+		f.advance(time.Minute)
+		_, err := f.service.Send(ctx, flow, testID(10), "ip")
+		return err
+	}, apply)
+	if !errors.Is(err, ErrInvalidCode) || applyCount != 0 {
+		t.Fatal("superseded challenge committed", err, applyCount)
+	}
+	code = f.mail.codes[3]
+	if err := f.service.ConsumeRecovery(ctx, flow, code, nil, apply); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.ConsumeRecovery(ctx, flow, code, nil, apply); !errors.Is(err, ErrInvalidCode) || applyCount != 1 {
+		t.Fatal("replayed recovery proof", err, applyCount)
 	}
 }
 
@@ -258,7 +308,7 @@ func TestDelayedProviderCannotReactivateSupersededCode(t *testing.T) {
 	if err := <-firstResult; err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.Consume(ctx, flow, testID(0), f.mail.codes[1], func(*gorm.DB) error { t.Fatal("old code reactivated"); return nil }); !errors.Is(err, invalidCode) {
+	if err := f.service.Consume(ctx, flow, testID(0), f.mail.codes[1], func(*gorm.DB) error { t.Fatal("old code reactivated"); return nil }); !errors.Is(err, ErrInvalidCode) {
 		t.Fatal(err)
 	}
 	if err := f.service.Consume(ctx, flow, testID(1), f.mail.codes[0], func(*gorm.DB) error { return nil }); err != nil {

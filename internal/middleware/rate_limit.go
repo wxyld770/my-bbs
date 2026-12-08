@@ -20,11 +20,13 @@ import (
 type rateTier string
 
 const (
-	rateTierLogin    rateTier = "login"
-	rateTierRegister rateTier = "register"
-	rateTierSearch   rateTier = "search"
-	rateTierWrite    rateTier = "write"
-	rateTierRead     rateTier = "read"
+	rateTierLogin           rateTier = "login"
+	rateTierRecoveryCode    rateTier = "recovery-code"
+	rateTierRecoveryConfirm rateTier = "recovery-confirm"
+	rateTierRegister        rateTier = "register"
+	rateTierSearch          rateTier = "search"
+	rateTierWrite           rateTier = "write"
+	rateTierRead            rateTier = "read"
 )
 
 // RateLimitPolicy describes a token bucket. Requests tokens are replenished
@@ -74,11 +76,13 @@ type TieredRateLimiter struct {
 // NewTieredRateLimiter builds a bounded limiter and validates every policy.
 func NewTieredRateLimiter(cfg TieredRateLimitConfig) (*TieredRateLimiter, error) {
 	policies := map[rateTier]RateLimitPolicy{
-		rateTierLogin:    cfg.Login,
-		rateTierRegister: cfg.Register,
-		rateTierSearch:   cfg.Search,
-		rateTierWrite:    cfg.Write,
-		rateTierRead:     cfg.Read,
+		rateTierLogin:           cfg.Login,
+		rateTierRecoveryCode:    cfg.Register,
+		rateTierRecoveryConfirm: cfg.Login,
+		rateTierRegister:        cfg.Register,
+		rateTierSearch:          cfg.Search,
+		rateTierWrite:           cfg.Write,
+		rateTierRead:            cfg.Read,
 	}
 	for tier, policy := range policies {
 		if policy.Requests <= 0 {
@@ -145,6 +149,10 @@ func classifyRateTier(method, path string) rateTier {
 		return rateTierLogin
 	case method == http.MethodPost && path == "/api/register":
 		return rateTierRegister
+	case method == http.MethodPost && path == "/api/password-recovery/code":
+		return rateTierRecoveryCode
+	case method == http.MethodPost && path == "/api/password-recovery/confirm":
+		return rateTierRecoveryConfirm
 	case method == http.MethodGet && path == "/api/search":
 		return rateTierSearch
 	case method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions:

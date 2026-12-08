@@ -22,6 +22,10 @@ func TestDirectMailWire(t *testing.T) {
 	t.Setenv("ALIBABA_CLOUD_ACCESS_KEY_SECRET", "test-only")
 	for _, status := range []int{200, 403, 429, 500} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
+			purpose, action := "bind", "绑定邮箱"
+			if status == http.StatusOK {
+				purpose, action = "recover", "找回野集密码"
+			}
 			s, err := NewDirectMail("noreply@example.org")
 			if err != nil {
 				t.Fatal(err)
@@ -43,13 +47,13 @@ func TestDirectMailWire(t *testing.T) {
 				}
 				if fields.Get("AccountName") != "noreply@example.org" || fields.Get("ToAddress") != "reader@example.org" ||
 					fields.Get("AddressType") != "1" || fields.Get("ReplyToAddress") != "false" ||
-					!strings.Contains(fields.Get("TextBody"), "001234") {
+					!strings.Contains(fields.Get("Subject"), action) || !strings.Contains(fields.Get("TextBody"), action+"验证码是 001234") {
 					t.Fatal("wrong sender, recipient or verification message")
 				}
 				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}},
 					Body: io.NopCloser(strings.NewReader(`{"RequestId":"provider-request","Code":"TestResponse","Message":"internal test detail"}`))}, nil
 			})
-			id, err := s.Send(t.Context(), "reader@example.org", "bind", "001234")
+			id, err := s.Send(t.Context(), "reader@example.org", purpose, "001234")
 			if calls != 1 || id != "provider-request" || (err == nil) != (status == 200) ||
 				errors.Is(err, ErrRejected) != (status == 403 || status == 429) {
 				t.Fatalf("calls=%d, id=%q, error=%v", calls, id, err)

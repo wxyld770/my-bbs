@@ -77,6 +77,24 @@ func TestTieredRateLimiter_WriteRequestsUseSignedUserID(t *testing.T) {
 	}
 }
 
+func TestTieredRateLimiter_RecoveryHasIndependentIPBuckets(t *testing.T) {
+	cfg := testRateLimitConfig()
+	strict := middleware.RateLimitPolicy{Requests: 1, Window: time.Hour, Burst: 1}
+	cfg.Login, cfg.Register = strict, strict
+	r := newRateLimitRouter(mustRateLimiter(t, cfg))
+	ip := "203.0.113.2:4000"
+	for _, path := range []string{"/api/password-recovery/code", "/api/password-recovery/confirm", "/api/login", "/api/register"} {
+		first := performRateLimitRequest(r, http.MethodPost, path, ip, "", "")
+		if first.Code != http.StatusOK {
+			t.Fatalf("independent quota for %s: %d", path, first.Code)
+		}
+		assertRateLimited(t, performRateLimitRequest(r, http.MethodPost, path, ip, "", ""))
+		if got := performRateLimitRequest(r, http.MethodPost, path, "203.0.113.3:4000", "", ""); got.Code != http.StatusOK {
+			t.Fatalf("independent IP for %s: %d", path, got.Code)
+		}
+	}
+}
+
 func TestTieredRateLimiter_SearchUsesDedicatedQuota(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cfg := testRateLimitConfig()

@@ -45,6 +45,8 @@ func InitializeWithEmailVerification(db *gorm.DB, redisClient redis.Cmdable, adm
 func (m *Module) Register(r *gin.RouterGroup) {
 	r.POST("/register", m.Handler.Register)
 	r.POST("/login", m.Handler.Login)
+	r.POST("/password-recovery/code", m.Handler.RequestRecovery)
+	r.POST("/password-recovery/confirm", m.Handler.ConfirmRecovery)
 	r.GET("/users/:id", m.Handler.GetPublicProfile)
 
 	auth := r.Group("/")

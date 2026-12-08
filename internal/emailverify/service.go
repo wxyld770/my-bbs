@@ -29,12 +29,14 @@ const (
 var (
 	// ErrRejected means the provider definitively did not accept this message.
 	// A network timeout, for example, must not be classified as a rejection.
-	ErrRejected = errors.New("mail provider rejected message")
-	invalidCode = bizerr.ErrBadRequest.WithMessage("验证码无效或已过期")
-	unavailable = bizerr.ErrServiceUnavailable.WithMessage("邮件验证暂不可用，请稍后再试")
-	validID     = regexp.MustCompile(`^[a-zA-Z0-9_-]{16,64}$`)
-	validCode   = regexp.MustCompile(`^[0-9]{6}$`)
+	ErrRejected    = errors.New("mail provider rejected message")
+	ErrInvalidCode = bizerr.ErrBadRequest.WithMessage("验证码无效或已过期")
+	unavailable    = bizerr.ErrServiceUnavailable.WithMessage("邮件验证暂不可用，请稍后再试")
+	validID        = regexp.MustCompile(`^[a-zA-Z0-9_-]{16,64}$`)
+	validCode      = regexp.MustCompile(`^[0-9]{6}$`)
 )
+
+func ValidRequestID(id string) bool { return validID.MatchString(id) }
 
 type Sender interface {
 	Send(ctx context.Context, email, purpose, code string) (providerID string, err error)
@@ -90,7 +92,7 @@ func (s *Service) Send(ctx context.Context, flow Flow, requestID, ip string) (Re
 	if !s.configured() {
 		return Receipt{}, unavailable
 	}
-	if !validID.MatchString(requestID) || flow.Email == "" || flow.Subject == "" || flow.Purpose != "bind" {
+	if !ValidRequestID(requestID) || flow.Email == "" || flow.Subject == "" || (flow.Purpose != "bind" && flow.Purpose != "recover") {
 		return Receipt{}, bizerr.ErrBadRequest.WithMessage("发信请求无效")
 	}
 	delivery := Delivery{RequestID: requestID, FlowKey: s.fingerprint("flow", flow.Purpose, flow.Subject), EmailKey: s.fingerprint("email", flow.Email), IPKey: s.fingerprint("ip", ip), State: reserved}
@@ -112,7 +114,7 @@ func (s *Service) Send(ctx context.Context, flow Flow, requestID, ip string) (Re
 	digest := s.fingerprint("otp", requestID, code)
 	ttl := delivery.CreatedAt.Add(codeLifetime).Sub(s.now())
 	if ttl.Milliseconds() < 1 {
-		return Receipt{}, s.failBeforeSend(ctx, delivery, invalidCode)
+		return Receipt{}, s.failBeforeSend(ctx, delivery, ErrInvalidCode)
 	}
 	if err := stageOTP.Run(ctx, s.persist, []string{s.otpKey(delivery.FlowKey, delivery.EmailKey, requestID)}, digest, ttl.Milliseconds()).Err(); err != nil {
 		return Receipt{}, s.failBeforeSend(ctx, delivery, err)
@@ -143,7 +145,7 @@ func (s *Service) receipt(d Delivery) (Receipt, error) {
 	switch d.State {
 	case accepted:
 		if !s.now().Before(d.CreatedAt.Add(codeLifetime)) {
-			return Receipt{}, invalidCode
+			return Receipt{}, ErrInvalidCode
 		}
 		return Receipt{VerificationID: d.RequestID, RetryAfter: waitSeconds(d.CreatedAt.Add(cooldown).Sub(s.now()))}, nil
 	case reserved, unknown:
@@ -172,15 +174,17 @@ end
 return 0
 `)
 
-// Consume commits the one-time receipt and account mutation in the same DB
-// transaction. A retry with the same secret can acknowledge a previous success
-// until expiry, but never calls apply a second time.
+// Consume permits the binding screen to acknowledge an already successful bind.
 func (s *Service) Consume(ctx context.Context, flow Flow, id, code string, apply func(*gorm.DB) error) error {
+	return s.consume(ctx, flow, id, code, nil, apply)
+}
+
+func (s *Service) consume(ctx context.Context, flow Flow, id, code string, prepare func() error, apply func(*gorm.DB) error) error {
 	if !s.configured() {
 		return unavailable
 	}
-	if !validID.MatchString(id) || !validCode.MatchString(code) || apply == nil {
-		return invalidCode
+	if !ValidRequestID(id) || !validCode.MatchString(code) || apply == nil {
+		return ErrInvalidCode
 	}
 	flowKey, emailKey := s.fingerprint("flow", flow.Purpose, flow.Subject), s.fingerprint("email", flow.Email)
 	// Wrong accounts or purposes have separate Redis keys, so their attempts
@@ -191,7 +195,13 @@ func (s *Service) Consume(ctx context.Context, flow Flow, id, code string, apply
 		return errors.Join(unavailable, err)
 	}
 	if ok != 1 {
-		return invalidCode
+		return ErrInvalidCode
+	}
+	// Password hashing requires a valid proof and runs outside the shared budget lock.
+	if prepare != nil {
+		if err := prepare(); err != nil {
+			return err
+		}
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Lock the same row as send finalization so that a newer challenge cannot
@@ -199,19 +209,18 @@ func (s *Service) Consume(ctx context.Context, flow Flow, id, code string, apply
 		if _, err := lockBudget(tx); err != nil {
 			return err
 		}
-		var d Delivery
-		err := tx.Where("flow_key = ? AND state = ?", flowKey, accepted).Order("id DESC").Take(&d).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return invalidCode
-		}
+		d, err := latestAccepted(tx, flowKey)
 		if err != nil {
 			return err
 		}
 		now := s.now()
 		if d.RequestID != id || d.EmailKey != emailKey || !now.Before(d.CreatedAt.Add(codeLifetime)) {
-			return invalidCode
+			return ErrInvalidCode
 		}
 		if d.ConsumedAt != nil {
+			if flow.Purpose == "recover" {
+				return ErrInvalidCode
+			}
 			return nil
 		}
 		if err := apply(tx); err != nil {
@@ -219,4 +228,32 @@ func (s *Service) Consume(ctx context.Context, flow Flow, id, code string, apply
 		}
 		return tx.Model(&d).Update("consumed_at", now.UTC()).Error
 	})
+}
+
+func latestAccepted(db *gorm.DB, flowKey string) (Delivery, error) {
+	var d Delivery
+	err := db.Where("flow_key = ? AND state = ?", flowKey, accepted).Order("id DESC").Take(&d).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return d, ErrInvalidCode
+	}
+	return d, err
+}
+
+// Recovery can be completed on a different device or after an administrator
+// sent the mail. Resolve the receipt server-side; Consume rechecks it under lock.
+func (s *Service) ConsumeRecovery(ctx context.Context, flow Flow, code string, prepare func() error, apply func(*gorm.DB) error) error {
+	if !s.configured() {
+		return unavailable
+	}
+	if flow.Purpose != "recover" || !validCode.MatchString(code) {
+		return ErrInvalidCode
+	}
+	d, err := latestAccepted(s.db.WithContext(ctx), s.fingerprint("flow", flow.Purpose, flow.Subject))
+	if err != nil {
+		return err
+	}
+	if d.ConsumedAt != nil || !s.now().Before(d.CreatedAt.Add(codeLifetime)) {
+		return ErrInvalidCode
+	}
+	return s.consume(ctx, flow, d.RequestID, code, prepare, apply)
 }

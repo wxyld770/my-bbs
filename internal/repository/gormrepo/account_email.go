@@ -53,3 +53,23 @@ func (r *AccountEmailRepository) BindVerified(ctx context.Context, flow emailver
 		return nil
 	})
 }
+
+func (r *AccountEmailRepository) RecoverPassword(ctx context.Context, flow emailverify.Flow, code string, id uint, version uint64, hashPassword func() (string, error)) error {
+	var hash string
+	return r.ConsumeRecovery(ctx, flow, code, func() error {
+		var err error
+		hash, err = hashPassword()
+		return err
+	}, func(tx *gorm.DB) error {
+		result := tx.Model(&model.User{}).
+			Where("id = ? AND session_version = ? AND email = ? AND email_verified_at IS NOT NULL", id, version, flow.Email).
+			Updates(map[string]any{"password": hash, "session_version": gorm.Expr("session_version + 1")})
+		if result.Error != nil {
+			return translateError(result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return emailverify.ErrInvalidCode
+		}
+		return nil
+	})
+}
