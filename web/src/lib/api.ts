@@ -1,5 +1,6 @@
 import { invalidateRecentPosts, readRecentPost } from './recentPosts'
 import type {
+  Account,
   ApiEnvelope,
   ApiMessage,
   ApiResponse,
@@ -9,6 +10,8 @@ import type {
   CreateCommentRequest,
   CreateMessageRequest,
   CreatePostRequest,
+  EmailCodeResult,
+  EmailProof,
   HotPostData,
   InvitationData,
   LikeData,
@@ -72,6 +75,7 @@ interface ApiErrorOptions {
   status: number
   code: number
   requestId: string
+  retryAfter?: number
   cause?: unknown
 }
 
@@ -80,6 +84,7 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: number
   readonly requestId: string
+  readonly retryAfter?: number
 
   constructor(message: string, options: ApiErrorOptions) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause })
@@ -87,6 +92,7 @@ export class ApiError extends Error {
     this.status = options.status
     this.code = options.code
     this.requestId = options.requestId
+    this.retryAfter = options.retryAfter
   }
 
   get isNetworkError(): boolean {
@@ -269,10 +275,12 @@ async function readApiResponse<T>(
 ): Promise<ApiResponse<T>> {
   const envelope = await readEnvelope<T>(response, requestId)
   if (!response.ok || envelope.code !== 0) {
+    const retryAfter = Number(response.headers.get('Retry-After'))
     throw new ApiError(envelope.message || defaultHttpMessage(response.status), {
       status: response.status,
       code: envelope.code,
       requestId,
+      retryAfter: Number.isSafeInteger(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
     })
   }
   if (requireData && !Object.hasOwn(envelope, 'data')) {
@@ -312,6 +320,18 @@ function pageQuery(query: PageQuery = {}): Record<string, QueryValue> {
 }
 
 export const api = {
+  sendRegistrationCode(input: { username: string; invite_code: string; email: string; request_id: string }): Promise<EmailCodeResult> {
+    return requestData('/register/email-code', { method: 'POST', body: input })
+  },
+
+  sendBindingCode(token: string, input: { current_password: string; email: string; request_id: string }): Promise<EmailCodeResult> {
+    return requestData('/user/email/code', { method: 'POST', token, body: input })
+  },
+
+  bindEmail(token: string, input: EmailProof): Promise<ApiMessage> {
+    return requestMessage('/user/email/bind', { method: 'POST', token, body: input })
+  },
+
   register(input: RegisterRequest): Promise<ApiMessage> {
     return requestMessage('/register', { method: 'POST', body: input })
   },
@@ -324,7 +344,7 @@ export const api = {
     return requestMessage('/logout', { method: 'POST', token })
   },
 
-  getMe(token: string): Promise<UserProfileData> {
+  getMe(token: string): Promise<{ user: Account | null }> {
     return requestData('/user/me', { token })
   },
 
@@ -715,7 +735,7 @@ function isEnvelope<T>(value: unknown): value is ApiEnvelope<T> {
   return typeof candidate.code === 'number' && typeof candidate.message === 'string'
 }
 
-function createRequestId(): string {
+export function createRequestId(): string {
   try {
     return globalThis.crypto.randomUUID()
   } catch {

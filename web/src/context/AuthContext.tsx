@@ -10,11 +10,11 @@ import {
 } from 'react'
 import { api, shouldClearToken, TOKEN_STORAGE_KEY, tokenStore } from '../lib/api'
 import { resetRecentPosts } from '../lib/recentPosts'
-import { USER_STATUS, type LoginRequest, type RegisterRequest, type User } from '../types'
+import { USER_STATUS, type Account, type LoginRequest, type RegisterRequest, type User } from '../types'
 
 interface AuthContextValue {
   token: string | null
-  user: User | null
+  user: Account | null
   isAuthenticated: boolean
   canWrite: boolean
   isBootstrapping: boolean
@@ -35,7 +35,7 @@ export interface LogoutResult {
 
 interface AuthSession {
   token: string | null
-  user: User | null
+  user: Account | null
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)

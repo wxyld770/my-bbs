@@ -94,6 +94,7 @@ jobs:
           trap cleanup EXIT HUP INT TERM
 
           docker run --detach --name "${container}" \
+            --publish 127.0.0.1::3306 \
             --env MYSQL_ROOT_PASSWORD="${db_password}" \
             --env MYSQL_DATABASE=my_bbs \
             mariadb:10.3.28 >/dev/null
@@ -549,7 +550,18 @@ jobs:
               ":",
               (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = "my_bbs" AND TABLE_TYPE = "BASE TABLE")
             );')"
-          [[ "${upgraded_state}" == "1:1:1:2:0:0:1:7" ]]
+          [[ "${upgraded_state}" == "1:1:1:2:0:0:1:9" ]]
+          [[ "$(db_query 'SELECT COUNT(*) FROM users WHERE email IS NULL AND email_verified_at IS NULL;')" == 2 ]]
+          db_query 'INSERT INTO email_send_budgets (id, total_remaining, budget_date, daily_limit)
+            VALUES (1, 7, "2026-12-08", 3);'
+          apply_ddl
+          [[ "$(db_query 'SELECT CONCAT_WS("|",total_remaining,budget_date,daily_limit) FROM email_send_budgets WHERE id=1;')" == '7|2026-12-08|3' ]]
+
+          db_query 'CREATE DATABASE my_bbs_mail_ci;'
+          docker exec -i "${container}" mysql -uroot -p"${db_password}" my_bbs_mail_ci < "${ddl_file}"
+          mail_db_addr="$(docker port "${container}" 3306/tcp)"
+          EMAIL_QUOTA_TEST_DSN="root:${db_password}@tcp(${mail_db_addr})/my_bbs_mail_ci?parseTime=true&loc=UTC" \
+            go test -count=1 -run '^TestMariaDBQuotaLastSlot$' ./internal/emailverify
 
           # Upgrade from the immediately preceding release, including an existing direct reply.
           db_query 'DROP TABLE reply_notifications;

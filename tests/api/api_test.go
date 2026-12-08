@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"my-bbs/internal/authorization"
+	"my-bbs/internal/emailverify"
 	"my-bbs/internal/model"
 	"my-bbs/internal/modules/comment"
 	"my-bbs/internal/modules/like"
@@ -35,16 +36,22 @@ func (f readinessCheckerFunc) PingContext(ctx context.Context) error {
 	return f(ctx)
 }
 
-func setupTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
+func setupTestRouter(t *testing.T) (*mailTestRouter, *gorm.DB) {
 	return setupTestRouterWithAdminUsers(t, "admin")
 }
 
-func setupTestRouterWithAdminUsers(t *testing.T, usernames ...string) (*gin.Engine, *gorm.DB) {
+func setupTestRouterWithAdminUsers(t *testing.T, usernames ...string) (*mailTestRouter, *gorm.DB) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	testutil.InitJWT(t)
 	db := testutil.NewTestDB(t)
 	redisClient := testutil.NewTestRedis(t)
+	outbox := &testMailbox{}
+	date := time.Now().In(time.FixedZone("UTC+8", 8*3600)).Format("2006-01-02")
+	if err := db.Save(&emailverify.Budget{ID: 1, TotalRemaining: 100, DailyLimit: 100, BudgetDate: date}).Error; err != nil {
+		t.Fatal(err)
+	}
+	verifier := emailverify.New(db, redisClient, outbox, []byte("test-otp-key-not-for-production-usage"))
 	adminUsers := authorization.NewAdminUsers(usernames...)
 	userRepo := gormrepo.NewUserRepository(db)
 	for _, username := range adminUsers.Usernames() {
@@ -68,14 +75,14 @@ func setupTestRouterWithAdminUsers(t *testing.T, usernames ...string) (*gin.Engi
 
 	deps := router.RouterDeps{
 		Modules: []router.RouteRegister{
-			user.Initialize(db, redisClient, adminUsers),
+			user.InitializeWithEmailVerification(db, redisClient, adminUsers, verifier, nil),
 			post.Initialize(db, redisClient, adminUsers),
 			comment.Initialize(db, redisClient),
 			like.Initialize(db, redisClient),
 			notification.Initialize(db, redisClient),
 		},
 	}
-	return router.SetupRouter(deps), db
+	return &mailTestRouter{router.SetupRouter(deps), outbox}, db
 }
 
 func doJSON(t *testing.T, r http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {
@@ -161,12 +168,8 @@ func registerAPIUser(
 	inviterToken, username, password, nickname string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
-	return doJSON(t, r, http.MethodPost, "/api/register", "", map[string]string{
-		"username":    username,
-		"password":    password,
-		"nickname":    nickname,
-		"invite_code": generateAPIInvitation(t, r, inviterToken),
-	})
+	payload := registrationPayload(t, r, username, password, nickname, generateAPIInvitation(t, r, inviterToken))
+	return doJSON(t, r, http.MethodPost, "/api/register", "", payload)
 }
 
 func registerDefaultAPIUser(t *testing.T, r http.Handler, username, nickname string) *httptest.ResponseRecorder {

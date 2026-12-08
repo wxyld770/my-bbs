@@ -160,6 +160,8 @@ func TestUserService_Register_SetsNormalStatus(t *testing.T) {
 	repo := gormrepo.NewUserRepository(db)
 	invitationRepo := gormrepo.NewInvitationRepository(db)
 	svc := service.NewUserServiceWithInvitations(repo, invitationRepo)
+	emailRepo := &verifiedRegistrationTestRepo{invitations: invitationRepo}
+	svc.UseEmailVerification(emailRepo)
 	creator := seedServiceTestUser(t, db, "inviter", "password1", "Inviter")
 	if err := invitationRepo.CreateInvitation(ctx, &model.Invitation{
 		Code:      "NORM01",
@@ -168,7 +170,7 @@ func TestUserService_Register_SetsNormalStatus(t *testing.T) {
 		t.Fatalf("create invitation: %v", err)
 	}
 
-	if err := svc.Register(ctx, "carol", "password1", "Carol", "NORM01"); err != nil {
+	if err := svc.Register(ctx, "carol", "password1", "Carol", "NORM01", testEmailProof); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	user, err := repo.FindUserByUsername(ctx, "carol")

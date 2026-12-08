@@ -39,6 +39,12 @@ export interface User {
   is_admin: boolean
 }
 
+/** Private fields returned by /user/me only. */
+export interface Account extends User {
+  email_verified?: boolean
+  masked_email?: string
+}
+
 export interface UserProfileData {
   user: User | null
 }
@@ -241,7 +247,18 @@ export interface SearchData {
   posts: PageData<SearchPost>
 }
 
-export interface RegisterRequest {
+export interface EmailProof {
+  email: string
+  verification_id: string
+  email_code: string
+}
+
+export interface EmailCodeResult {
+  verification_id: string
+  retry_after: number
+}
+
+export interface RegisterRequest extends EmailProof {
   username: string
   password: string
   nickname?: string

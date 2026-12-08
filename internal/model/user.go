@@ -23,7 +23,9 @@ type User struct {
 	// AvatarUpdatedAt 独立记录头像修改时间，避免昵称/简介更新占用头像修改额度。
 	AvatarUpdatedAt *time.Time `gorm:"column:avatar_updated_at;comment:头像最后修改时间" json:"-"`
 	// InviteCode 记录注册该账号时消费的邀请码。历史用户没有邀请码，值为 NULL。
-	InviteCode *string `gorm:"column:invite_code;type:char(6);uniqueIndex;comment:注册时使用的邀请码" json:"-"`
+	InviteCode      *string    `gorm:"column:invite_code;type:char(6);uniqueIndex;comment:注册时使用的邀请码" json:"-"`
+	Email           *string    `gorm:"column:email;type:varchar(254);uniqueIndex:uk_users_email" json:"-"`
+	EmailVerifiedAt *time.Time `gorm:"column:email_verified_at" json:"-"`
 }
 
 // IsActive 是否允许执行业务写操作；禁言账号仍可登录和读取。

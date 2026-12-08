@@ -1,6 +1,7 @@
 package httpresponse
 
 import (
+	"strings"
 	"time"
 
 	"my-bbs/internal/model"
@@ -35,6 +36,8 @@ type UserResponse struct {
 	AvatarURL       string     `json:"avatar_url"`
 	AvatarUpdatedAt *time.Time `json:"avatar_updated_at,omitempty"`
 	IsAdmin         bool       `json:"is_admin"`
+	EmailVerified   *bool      `json:"email_verified,omitempty"`
+	MaskedEmail     string     `json:"masked_email,omitempty"`
 }
 
 type UserProfileResponse struct {
@@ -51,6 +54,14 @@ func NewCurrentUserProfileResponse(user *model.User, isAdmin ...bool) UserProfil
 	response := newUserResponse(user, isAdmin...)
 	if response != nil {
 		response.AvatarUpdatedAt = user.AvatarUpdatedAt
+		verified := user.Email != nil && user.EmailVerifiedAt != nil
+		response.EmailVerified = &verified
+		if verified {
+			local, domain, ok := strings.Cut(*user.Email, "@")
+			if ok && len(local) > 0 {
+				response.MaskedEmail = local[:1] + "***@" + domain
+			}
+		}
 	}
 	return UserProfileResponse{User: response}
 }

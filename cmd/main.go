@@ -13,6 +13,7 @@ import (
 	postcache "my-bbs/internal/cache"
 	"my-bbs/internal/config"
 	"my-bbs/internal/database"
+	"my-bbs/internal/emailverify"
 	"my-bbs/internal/handler"
 	"my-bbs/internal/logger"
 	"my-bbs/internal/middleware"
@@ -110,7 +111,15 @@ func main() {
 
 	// 5. 初始化各模块（每个模块封装了自己的依赖）
 	postCountCache := postcache.NewPostCountCache(redisStores.LRU)
-	userMod := user.Initialize(db, redisStores.Persist, adminUsers, postCountCache)
+	var mailService *emailverify.Service
+	if cfg.MailSender != "" {
+		sender, err := emailverify.NewDirectMail(cfg.MailSender)
+		if err != nil {
+			logger.Fatal("邮件推送配置无效: %v", err)
+		}
+		mailService = emailverify.New(db, redisStores.Persist, sender, []byte(cfg.MailVerificationKey))
+	}
+	userMod := user.InitializeWithEmailVerification(db, redisStores.Persist, adminUsers, mailService, postCountCache)
 	postMod := post.Initialize(db, redisStores.Persist, adminUsers, postCountCache)
 	commentMod := comment.Initialize(db, redisStores.Persist, postCountCache)
 	likeMod := like.Initialize(db, redisStores.Persist, postCountCache)

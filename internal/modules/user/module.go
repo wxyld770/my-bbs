@@ -3,6 +3,7 @@ package user
 import (
 	"my-bbs/internal/authorization"
 	"my-bbs/internal/cache"
+	"my-bbs/internal/emailverify"
 	"my-bbs/internal/handler"
 	"my-bbs/internal/middleware"
 	"my-bbs/internal/repository/gormrepo"
@@ -26,9 +27,16 @@ func Initialize(db *gorm.DB, redisClient redis.Cmdable, admins authorization.Adm
 	if len(postCaches) > 0 {
 		postReads = postCaches[0]
 	}
+	return InitializeWithEmailVerification(db, redisClient, admins, nil, postReads)
+}
+
+func InitializeWithEmailVerification(db *gorm.DB, redisClient redis.Cmdable, admins authorization.AdminChecker, verifier *emailverify.Service, postReads *cache.PostCountCache) *Module {
 	repo := gormrepo.NewUserRepository(db)
 	invitationRepo := gormrepo.NewInvitationRepository(db)
 	svc := service.NewUserServiceWithPostCache(repo, invitationRepo, redisClient, postReads, admins)
+	if verifier != nil {
+		svc.UseEmailVerification(gormrepo.NewAccountEmailRepository(db, verifier))
+	}
 	hdl := handler.NewUserHandler(svc)
 	return &Module{Handler: hdl, userRepo: repo, redis: redisClient}
 }
@@ -36,6 +44,7 @@ func Initialize(db *gorm.DB, redisClient redis.Cmdable, admins authorization.Adm
 // Register 实现 router.RouteRegister 接口
 func (m *Module) Register(r *gin.RouterGroup) {
 	r.POST("/register", m.Handler.Register)
+	r.POST("/register/email-code", m.Handler.SendRegistrationCode)
 	r.POST("/login", m.Handler.Login)
 	r.GET("/users/:id", m.Handler.GetPublicProfile)
 
@@ -45,6 +54,8 @@ func (m *Module) Register(r *gin.RouterGroup) {
 		auth.POST("/logout", m.Handler.Logout)
 		auth.GET("/user/me", m.Handler.GetMe)
 		auth.POST("/user/password", m.Handler.ChangePassword)
+		auth.POST("/user/email/code", m.Handler.SendBindingCode)
+		auth.POST("/user/email/bind", m.Handler.BindEmail)
 
 		write := auth.Group("/")
 		write.Use(middleware.RequireActiveUser())
