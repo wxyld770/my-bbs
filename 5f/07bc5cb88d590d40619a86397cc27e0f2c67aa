@@ -1,0 +1,59 @@
+web/src/components/ComposerDialog.tsx
+  s_6e6cd7bd22f076::t_dba6feb2defb70 1-2,4,7-9,12-21,23-29,35-37,39,43,46,49-51,53,55-80,84,87,91-92,111-112,115,151-159,161-163,165-185,189
+  s_6e6cd7bd22f076::t_39f3631983e703 164
+web/src/components/PostContent.css
+  s_6e6cd7bd22f076::t_29ec92dfaed20f 1-91
+tests/api/api_test.go
+  s_6e6cd7bd22f076::t_462414e17faed2 376,379,465
+internal/service/input_validation.go
+  s_6e6cd7bd22f076::t_2eb95a6940dc94 22-28
+tests/service/post_service_test.go
+  s_6e6cd7bd22f076::t_2eb95a6940dc94 42,53
+web/src/lib/markdownFile.ts
+  s_6e6cd7bd22f076::t_db16e6f96a34a7 1-62
+web/tests/composer-dialog.test.tsx
+  s_6e6cd7bd22f076::t_39f3631983e703 96
+  s_6e6cd7bd22f076::t_c2baa3f9547044 41-43,52,57,63-64,72-95,97-102
+web/tsconfig.test.json
+  s_6e6cd7bd22f076::t_3b10adbcd9d310 5
+web/src/pages/PostPage.tsx
+  s_6e6cd7bd22f076::t_742052ce5fe8aa 1,15,751,753-765
+web/tests/post-markdown.test.tsx
+  s_6e6cd7bd22f076::t_6a33d1f2aa4e34 17-19
+  s_6e6cd7bd22f076::t_65a3354fb30528 1-16,20-56
+web/src/components/ComposerDialog.css
+  s_6e6cd7bd22f076::t_5b2f4b0e449c17 1-67
+tests/service/input_validation_test.go
+  s_6e6cd7bd22f076::t_702fb7b2470796 38,42-48
+web/tests/markdown-file.test.ts
+  s_6e6cd7bd22f076::t_3bd6f5ca985be7 1-72
+开发流程.md
+  s_6e6cd7bd22f076::t_3a9ec2fe030adf 43
+web/src/components/PostContent.tsx
+  s_6e6cd7bd22f076::t_675672b270db8a 5,67-72,75,80,105
+  s_6e6cd7bd22f076::t_99d520df193728 16-28,35,74
+  s_6e6cd7bd22f076::t_26201504a89c5b 2-4,6,9-15,29-34,36,38-44,46-66,73,76-79,81-92,94-100
+  s_6e6cd7bd22f076::t_0cdd8250add859 37
+web/package-lock.json
+  ai_agent 12,1745-1770
+web/tests/post-comments.test.tsx
+  s_6e6cd7bd22f076::t_e16dd5479e6561 7,38,40,82-96
+internal/service/post_service.go
+  s_6e6cd7bd22f076::t_2eb95a6940dc94 85,92,276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "5f07bc5cb88d590d40619a86397cc27e0f2c67aa",
+  "prompts": {},
+  "sessions": {
+    "s_6e6cd7bd22f076": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29876-0036-7172-a748-e6d2637b451e",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
