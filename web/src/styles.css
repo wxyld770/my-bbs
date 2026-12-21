@@ -1111,10 +1111,6 @@ textarea:focus-visible {
   gap: 1.5rem;
 }
 
-.post-content__text {
-  white-space: pre-wrap;
-}
-
 .post-image {
   margin: 0;
   overflow: hidden;

@@ -1,0 +1,67 @@
+.composer-toolbar,
+.composer-replace {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.composer-toolbar {
+  justify-content: space-between;
+}
+
+.composer-modes {
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper-deep);
+}
+
+.composer-modes button {
+  padding: 0.5rem 0.85rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.composer-modes button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--white);
+  font-weight: 700;
+}
+
+.composer-replace {
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+}
+
+.composer-replace p {
+  flex-basis: 100%;
+  margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.field.composer-content textarea,
+.composer-preview.article-card__body {
+  min-height: 260px;
+}
+
+.composer-preview.article-card__body {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+}
+
+.composer-preview__title {
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}

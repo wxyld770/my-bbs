@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUp, ArrowDown, ChevronDown, ChevronUp, CornerUpLeft, Heart, Link2, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowUp, ArrowDown, ChevronDown, ChevronUp, CornerUpLeft, Download, Heart, Link2, LockKeyhole, MessageCircle, Pin, RefreshCw, Send, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
@@ -12,6 +12,7 @@ import { copyToClipboard } from '../lib/clipboard'
 import { groupComments, type CommentThread } from '../lib/commentThreads'
 import { getErrorMessage } from '../lib/errors'
 import { formatCount, formatDateTime, formatRelativeTime, getDisplayName } from '../lib/format'
+import { downloadMarkdownFile } from '../lib/markdownFile'
 import { invalidateRecentPosts } from '../lib/recentPosts'
 import { refreshReplyUnreadCount } from '../lib/replyNotifications'
 import { POST_VISIBILITY, type Comment, type PostDetail, type PostPinDuration } from '../types'
@@ -747,10 +748,21 @@ function PostThread({
     <div className="page-wrap">
       <div className="page-header">
         <Link className="back-link" to="/" state={homeState}><ArrowLeft size={17} aria-hidden="true" />回到广场</Link>
-        {canWrite && (isOwner || isAdmin) && (
+        {(isOwner || (isAdmin && canWrite)) && (
           <div className="page-header__actions" aria-label="帖子操作">
-            {isOwner && <button className="button button--soft button--small" type="button" onClick={() => openComposer(detail.post)}>编辑这篇</button>}
-            {isAdmin && (
+            {isOwner && (
+              <button className="button button--soft button--small" type="button" onClick={() => {
+                try {
+                  downloadMarkdownFile(detail.post.title, detail.post.content)
+                } catch {
+                  notify('error', '下载失败，请重试')
+                }
+              }}>
+                <Download size={14} aria-hidden="true" />下载 Markdown
+              </button>
+            )}
+            {isOwner && canWrite && <button className="button button--soft button--small" type="button" onClick={() => openComposer(detail.post)}>编辑这篇</button>}
+            {isAdmin && canWrite && (
               <>
                 <PinControl
                   isPinned={detail.post.is_pinned}
