@@ -35,9 +35,17 @@ func TestServices_EnforceInputInvariantsOutsideHTTP(t *testing.T) {
 			name: "post text database limit",
 			call: func() error {
 				return service.NewPostService(nil, nil, nil, nil).
-					CreatePost(context.Background(), 1, "title", strings.Repeat("a", 65_536))
+					CreatePost(context.Background(), 1, "title", strings.Repeat("a", 65_535)+"\n")
 			},
 			message: "帖子内容不能超过65535字节",
+		},
+		{
+			name: "blank post",
+			call: func() error {
+				return service.NewPostService(nil, nil, nil, nil).
+					CreatePost(context.Background(), 1, "title", " \n\t ")
+			},
+			message: "帖子内容不能为空",
 		},
 		{
 			name: "blank comment",

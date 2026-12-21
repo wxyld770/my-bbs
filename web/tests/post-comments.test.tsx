@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../src/context/AuthContext'
 import { UIProvider } from '../src/context/UIContext'
 import { api, ApiError, TOKEN_STORAGE_KEY } from '../src/lib/api'
+import * as markdownFile from '../src/lib/markdownFile'
 import { PostPage } from '../src/pages/PostPage'
 import { POST_VISIBILITY, USER_STATUS, type Comment, type PageData, type User } from '../src/types'
 
@@ -34,9 +35,9 @@ function HistoryControls() {
   return <><output>{location.pathname}{location.hash}</output><button onClick={() => navigate(-1)}>Browser back</button></>
 }
 
-function renderPost(commentCount: number, hash = '', state?: unknown) {
+function renderPost(commentCount: number, hash = '', state?: unknown, viewer: User = user) {
   localStorage.setItem(TOKEN_STORAGE_KEY, 'token')
-  vi.spyOn(api, 'getMe').mockResolvedValue({ user })
+  vi.spyOn(api, 'getMe').mockResolvedValue({ user: viewer })
   vi.spyOn(api, 'getPost').mockResolvedValue({
     post: {
       id: 17, user_id: user.id, user, title: 'Test post', content: 'Post body',
@@ -77,6 +78,22 @@ function toggleReplies(id: number, expand: boolean) {
   expect(button.getAttribute('aria-expanded')).toBe(String(!expand))
   fireEvent.click(button)
 }
+
+describe('post Markdown download', () => {
+  it('lets a read-only author download the visible post source', async () => {
+    const download = vi.spyOn(markdownFile, 'downloadMarkdownFile').mockImplementation(() => {})
+    renderPost(0, '', undefined, { ...user, status: USER_STATUS.MUTED })
+    fireEvent.click(await screen.findByRole('button', { name: '下载 Markdown' }))
+    expect(download).toHaveBeenCalledWith('Test post', 'Post body')
+    expect(screen.queryByRole('button', { name: '编辑这篇' })).toBeNull()
+  })
+
+  it('keeps the download action private even for an administrator viewing another author', async () => {
+    renderPost(0, '', undefined, { ...user, id: 2, is_admin: true })
+    await screen.findByRole('button', { name: '删除帖子' })
+    expect(screen.queryByRole('button', { name: '下载 Markdown' })).toBeNull()
+  })
+})
 
 describe('post comments', () => {
   const scroll = vi.fn()

@@ -19,6 +19,13 @@ func requiredTrimmed(value, emptyMessage string) (string, error) {
 	return value, nil
 }
 
+func validatePostContent(content string) error {
+	if strings.TrimSpace(content) == "" {
+		return bizerr.ErrBadRequest.WithMessage("帖子内容不能为空")
+	}
+	return validateByteLength(content, "帖子内容", maxTextFieldBytes)
+}
+
 func validateRuneLength(value, field string, minLength, maxLength int) error {
 	length := utf8.RuneCountInString(value)
 	if minLength > 0 && length < minLength {

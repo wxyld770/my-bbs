@@ -82,19 +82,14 @@ type PostSummary struct {
 
 // CreatePost 创建帖子（默认公开）
 func (s *PostService) CreatePost(ctx context.Context, userID uint, title, content string) error {
-	var err error
-	title, err = requiredTrimmed(title, "帖子标题不能为空")
-	if err != nil {
-		return err
-	}
-	content, err = requiredTrimmed(content, "帖子内容不能为空")
+	title, err := requiredTrimmed(title, "帖子标题不能为空")
 	if err != nil {
 		return err
 	}
 	if err := validateRuneLength(title, "帖子标题", 0, 255); err != nil {
 		return err
 	}
-	if err := validateByteLength(content, "帖子内容", maxTextFieldBytes); err != nil {
+	if err := validatePostContent(content); err != nil {
 		return err
 	}
 	if _, err := requireActiveActor(ctx, s.userRepo, userID); err != nil {
@@ -278,14 +273,9 @@ func (s *PostService) UpdatePost(ctx context.Context, postID uint, userID uint, 
 		title = &trimmedTitle
 	}
 	if content != nil {
-		trimmedContent, err := requiredTrimmed(*content, "帖子内容不能为空")
-		if err != nil {
+		if err := validatePostContent(*content); err != nil {
 			return err
 		}
-		if err := validateByteLength(trimmedContent, "帖子内容", maxTextFieldBytes); err != nil {
-			return err
-		}
-		content = &trimmedContent
 	}
 	if _, err := requireActiveActor(ctx, s.userRepo, userID); err != nil {
 		return err

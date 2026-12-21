@@ -39,7 +39,7 @@ func TestPostService_DisjointEditsFromSameSnapshot(t *testing.T) {
 	}
 
 	svc := service.NewPostService(&postRepositoryWithEditSnapshot{repo, post}, &activeUserReader{}, nil, nil)
-	title, content := " updated title ", " updated body "
+	title, content := " updated title ", "    indented code\n\nupdated body  \n"
 	if err := svc.UpdatePost(ctx, post.ID, post.UserID, &title, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestPostService_DisjointEditsFromSameSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got == nil || got.Title != "updated title" || got.Content != "updated body" {
+	if got == nil || got.Title != "updated title" || got.Content != content {
 		t.Fatalf("post after disjoint edits = %+v, want both changes", got)
 	}
 }

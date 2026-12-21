@@ -373,9 +373,10 @@ func TestAPI_CorePath_RegisterLoginPostLikeComment(t *testing.T) {
 		t.Fatalf("empty token: %v", loginResp)
 	}
 
+	const markdownBody = "    indented code\n\n第一行  \n第二行\n"
 	w = doJSON(t, r, http.MethodPost, "/api/posts/create", token, map[string]string{
 		"title":   "hello",
-		"content": "world",
+		"content": markdownBody,
 	})
 	if w.Code != http.StatusOK {
 		t.Fatalf("create post status=%d body=%s", w.Code, w.Body.String())
@@ -461,7 +462,7 @@ func TestAPI_CorePath_RegisterLoginPostLikeComment(t *testing.T) {
 		t.Fatal("expected is_liked=true")
 	}
 	detailPost := detailData["post"].(map[string]any)
-	if detailPost["content"] != "world" {
+	if detailPost["content"] != markdownBody {
 		t.Fatalf("post detail must include content: %v", detailPost)
 	}
 }
