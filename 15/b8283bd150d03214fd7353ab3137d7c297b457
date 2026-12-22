@@ -1,0 +1,33 @@
+开发流程.md
+  s_6e6cd7bd22f076::t_192849e62d8a8a 38
+web/src/components/ComposerDialog.css
+  s_6e6cd7bd22f076::t_62efdda037c17a 68-84
+web/tests/post-draft.test.ts
+  s_6e6cd7bd22f076::t_b63ee3b1482fe1 1-44
+web/src/lib/postDraft.ts
+  s_6e6cd7bd22f076::t_356321708ff2f2 1-53
+web/tests/composer-drafts.test.tsx
+  s_6e6cd7bd22f076::t_368d0a17c8f7aa 1,32,41,56
+  s_6e6cd7bd22f076::t_94ea434003559b 2-31,33-40,42-55,57-103,122-132,134-149,156-188
+  s_6e6cd7bd22f076::t_7f1ac815cb9f23 104-121,133
+  s_6e6cd7bd22f076::t_6bf2c2ff52cc4a 150-155
+web/src/components/ComposerDialog.tsx
+  s_6e6cd7bd22f076::t_56e632fb291ff7 8,17,20,22,25-36,39,52-53,63,72-83,85-97,110,122,156-158,220,224,230-234,236-246,248
+  s_6e6cd7bd22f076::t_843b44e0de49ce 45-48,144,155,235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.4",
+  "base_commit_sha": "15b8283bd150d03214fd7353ab3137d7c297b457",
+  "prompts": {},
+  "sessions": {
+    "s_6e6cd7bd22f076": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29876-0036-7172-a748-e6d2637b451e",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "wxyld <wxyld770@gmail.com>"
+    }
+  }
+}
