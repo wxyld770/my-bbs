@@ -5,6 +5,7 @@ import { useUI, type ComposerState } from '../context/UIContext'
 import { api } from '../lib/api'
 import { getErrorMessage } from '../lib/errors'
 import { POST_CONTENT_MAX_BYTES, POST_TITLE_MAX_CHARS, readMarkdownFile } from '../lib/markdownFile'
+import { clearPostDraft, readPostDraft, savePostDraft, type PostDraft } from '../lib/postDraft'
 import { PostContent } from './PostContent'
 import './ComposerDialog.css'
 
@@ -13,27 +14,43 @@ export function ComposerDialog() {
   const { user } = useAuth()
   if (!composer || !user || (composer.mode === 'edit' && composer.post.user_id !== user.id)) return null
   const key = composer.mode === 'edit' ? composer.post.id : 'new'
-  return <ComposerForm key={`${user.id}-${key}`} composer={composer} />
+  return <ComposerForm key={`${user.id}-${key}`} composer={composer} userId={user.id} />
 }
 
-type MarkdownDraft = Awaited<ReturnType<typeof readMarkdownFile>>
+type DraftStatus = 'restored' | 'saved' | 'unavailable' | null
 
-function ComposerForm({ composer }: { composer: NonNullable<ComposerState> }) {
+function ComposerForm({ composer, userId }: { composer: NonNullable<ComposerState>; userId: number }) {
   const { token, canWrite, isCurrentSession, handleSessionError } = useAuth()
   const { closeComposer, openAuth, notify, refreshContent } = useUI()
-  const [title, setTitle] = useState(composer.mode === 'edit' ? composer.post.title : '')
-  const [content, setContent] = useState(composer.mode === 'edit' ? composer.post.content : '')
+  const [initialDraft] = useState(() => composer.mode === 'create' ? readPostDraft(userId) : null)
+  const [fields, setFields] = useState<PostDraft>(() => {
+    if (composer.mode === 'edit') return { title: composer.post.title, content: composer.post.content }
+    return initialDraft?.draft ?? { title: '', content: '' }
+  })
+  const { title, content } = fields
+  const savedDraft = useRef(initialDraft?.draft ?? null)
+  const [draftStatus, setDraftStatus] = useState<DraftStatus>(
+    initialDraft?.available === false ? 'unavailable' : initialDraft?.draft ? 'restored' : null,
+  )
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const mounted = useRef(true)
   const [preview, setPreview] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [pendingImport, setPendingImport] = useState<MarkdownDraft | null>(null)
+  const [pendingImport, setPendingImport] = useState<PostDraft | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || submitting) return
-      if (pendingImport) setPendingImport(null)
+      if (confirmDiscard) setConfirmDiscard(false)
+      else if (pendingImport) setPendingImport(null)
       else closeComposer()
     }
     const previousOverflow = document.body.style.overflow
@@ -43,7 +60,7 @@ function ComposerForm({ composer }: { composer: NonNullable<ComposerState> }) {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [closeComposer, pendingImport, submitting])
+  }, [closeComposer, confirmDiscard, pendingImport, submitting])
 
   const cleanTitle = title.trim()
   const titleLength = Array.from(cleanTitle).length
@@ -52,11 +69,32 @@ function ComposerForm({ composer }: { composer: NonNullable<ComposerState> }) {
   const titleChanged = composer.mode === 'edit' && cleanTitle !== composer.post.title.trim()
   const contentChanged = composer.mode === 'edit' && content !== composer.post.content
   const unchanged = composer.mode === 'edit' && !titleChanged && !contentChanged
-  const fieldsDisabled = !canWrite || importing || submitting || Boolean(pendingImport)
+  const fieldsDisabled = !canWrite || importing || submitting || confirmDiscard || Boolean(pendingImport)
 
-  function applyImport(draft: MarkdownDraft) {
-    setTitle(draft.title)
-    setContent(draft.content)
+  function changeFields(next: PostDraft) {
+    setFields(next)
+    if (composer.mode !== 'create') return
+    if (savePostDraft(userId, next)) {
+      savedDraft.current = next.title || next.content ? next : null
+      setDraftStatus(savedDraft.current ? 'saved' : null)
+    } else {
+      setDraftStatus('unavailable')
+    }
+  }
+
+  function discardDraft() {
+    const result = clearPostDraft(userId, savedDraft.current ?? fields)
+    if (result === 'unavailable' && savedDraft.current) {
+      setError('未能清除之前保存在此浏览器的草稿，请重试。')
+      setConfirmDiscard(false)
+      return
+    }
+    if (result === 'changed') notify('info', '已保留其他页面更新的草稿')
+    closeComposer()
+  }
+
+  function applyImport(draft: PostDraft) {
+    changeFields(draft)
     setPendingImport(null)
     setPreview(false)
   }
@@ -69,7 +107,7 @@ function ComposerForm({ composer }: { composer: NonNullable<ComposerState> }) {
     setImporting(true)
     try {
       const draft = await readMarkdownFile(file)
-      if (!isCurrentSession(token)) return
+      if (!mounted.current || !isCurrentSession(token)) return
       if (title || content) setPendingImport(draft)
       else applyImport(draft)
     } catch (readError) {
@@ -81,7 +119,7 @@ function ComposerForm({ composer }: { composer: NonNullable<ComposerState> }) {
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (unchanged || submitting || importing || pendingImport || overLimit) return
+    if (unchanged || submitting || importing || pendingImport || confirmDiscard || overLimit) return
     setError('')
     if (!cleanTitle) {
       setPreview(false)
@@ -103,6 +141,7 @@ function ComposerForm({ composer }: { composer: NonNullable<ComposerState> }) {
       return
     }
     const submittedToken = token
+    const submittedDraft = savedDraft.current ?? fields
 
     setSubmitting(true)
     try {
@@ -113,6 +152,10 @@ function ComposerForm({ composer }: { composer: NonNullable<ComposerState> }) {
         await api.updatePost(submittedToken, composer.post.id, changes)
       } else {
         await api.createPost(submittedToken, { title: cleanTitle, content })
+        const result = clearPostDraft(userId, submittedDraft)
+        if (result === 'unavailable' && isCurrentSession(submittedToken)) {
+          notify('info', '本地草稿未能清除')
+        }
       }
       if (!isCurrentSession(submittedToken)) return
       closeComposer()
@@ -174,18 +217,35 @@ function ComposerForm({ composer }: { composer: NonNullable<ComposerState> }) {
               <>
                 <div className="field">
                   <label htmlFor="post-title">标题 <span>{titleLength}/{POST_TITLE_MAX_CHARS}</span></label>
-                  <input id="post-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="一句话说清你想聊什么" required autoFocus disabled={fieldsDisabled} />
+                  <input id="post-title" value={title} onChange={(event) => changeFields({ ...fields, title: event.target.value })} placeholder="一句话说清你想聊什么" required autoFocus disabled={fieldsDisabled} />
                 </div>
                 <div className="field composer-content">
                   <label htmlFor="post-content">正文 <span>{contentBytes.toLocaleString('zh-CN')}/65,535 字节</span></label>
-                  <textarea id="post-content" value={content} onChange={(event) => setContent(event.target.value)} placeholder="用 Markdown 写正文，支持标题、列表、链接和代码块。" required disabled={fieldsDisabled} />
+                  <textarea id="post-content" value={content} onChange={(event) => changeFields({ ...fields, content: event.target.value })} placeholder="用 Markdown 写正文，支持标题、列表、链接和代码块。" required disabled={fieldsDisabled} />
                 </div>
               </>
             )}
             {overLimit && <p className="form-error" role="alert">{titleLength > POST_TITLE_MAX_CHARS ? '标题最多 255 个字符。' : '正文最多 65,535 字节。'}</p>}
             {error && <p className="form-error" role="alert">{error}</p>}
+            {composer.mode === 'create' && draftStatus && (
+              <div className="composer-draft">
+                {draftStatus === 'unavailable'
+                  ? <p className="form-error" role="alert">此浏览器暂时无法保存草稿，请在关闭前复制内容。</p>
+                  : <p className="field-help" role="status">{draftStatus === 'restored' ? '已恢复此浏览器的草稿' : '草稿已保存在此浏览器'}</p>}
+                {Boolean(title || content || savedDraft.current) && !confirmDiscard && (
+                  <button className="text-button" type="button" onClick={() => setConfirmDiscard(true)} disabled={importing || submitting || Boolean(pendingImport)}>丢弃草稿</button>
+                )}
+              </div>
+            )}
+            {confirmDiscard && (
+              <div className="composer-replace">
+                <p role="status">丢弃这篇草稿？标题和正文将从此浏览器移除。</p>
+                <button className="button button--soft button--small" type="button" onClick={() => setConfirmDiscard(false)} autoFocus>继续编辑</button>
+                <button className="button button--danger button--small" type="button" onClick={discardDraft}>确认丢弃</button>
+              </div>
+            )}
             <div className="form-actions">
-              <button className="button button--soft" type="button" onClick={closeComposer} disabled={submitting}>先不写了</button>
+              <button className="button button--soft" type="button" onClick={closeComposer} disabled={submitting}>{composer.mode === 'edit' ? '先不写了' : draftStatus === 'unavailable' ? '关闭编辑器' : '稍后再写'}</button>
               <button className="button button--primary" type="submit" disabled={fieldsDisabled || unchanged || overLimit}>
                 {submitting ? '正在保存…' : composer.mode === 'edit' ? '保存修改' : '发布到广场'}
               </button>
