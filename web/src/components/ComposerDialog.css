@@ -65,3 +65,20 @@
   overflow-wrap: anywhere;
   line-height: 1.35;
 }
+
+.composer-draft {
+  margin-block: 0.8rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.composer-draft p {
+  margin: 0;
+}
+
+.composer-draft button {
+  font-size: 0.8rem;
+}
